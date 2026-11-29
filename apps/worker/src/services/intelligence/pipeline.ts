@@ -33,7 +33,7 @@ export const runIntelligencePipeline = async (transcript: string, meetingId: str
         await createIntelligenceStatus(meetingId);
 
         if (!isUsableTranscript(transcript)) {
-            const length = transcript.trim().length;
+            const length = String(transcript).trim().length;
             const reason = `Transcript length ${length} is below minimum ${env.MIN_TRANSCRIPT_CHARS}`;
 
             logger.info({ meetingId, length, reason }, 'Skipping intelligence extraction for empty/short transcript');

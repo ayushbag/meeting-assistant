@@ -1,4 +1,4 @@
-import { prisma } from '@repo/db';
+import { IntelligenceStatus, prisma } from '@repo/db';
 import { logger } from '@repo/logger';
 import { chunkTranscript, replaceMeetingDocuments } from '@repo/rag';
 
@@ -6,6 +6,7 @@ import {
     buildRagDocuments,
     type MeetingIntelligencePayload,
 } from './document-builder.js';
+import { isUsableTranscript } from '../../utils/transcript.js';
 
 export const indexMeetingForRag = async (meetingId: string): Promise<void> => {
     const [transcript, intelligence] = await Promise.all([
@@ -15,19 +16,20 @@ export const indexMeetingForRag = async (meetingId: string): Promise<void> => {
         }),
         prisma.meetingIntelligence.findUnique({
             where: { meetingId },
-            select: { goal: true, payload: true },
+            select: { status: true, goal: true, payload: true },
         }),
     ]);
 
-    if (!transcript) {
+    const transcriptContent = transcript?.content;
+    if (!isUsableTranscript(transcriptContent)) {
         throw new Error(
-            `Cannot index meeting ${meetingId}: transcript is missing.`,
+            `Cannot index meeting ${meetingId}: transcript is missing or unusable.`,
         );
     }
 
-    if (!intelligence) {
+    if (intelligence?.status !== IntelligenceStatus.READY) {
         throw new Error(
-            `Cannot index meeting ${meetingId}: intelligence is missing.`,
+            `Cannot index meeting ${meetingId}: intelligence is missing or not ready.`,
         );
     }
 
@@ -37,7 +39,7 @@ export const indexMeetingForRag = async (meetingId: string): Promise<void> => {
             intelligence:
                 intelligence.payload as MeetingIntelligencePayload['intelligence'],
         }),
-        ...chunkTranscript(meetingId, transcript.content),
+        ...chunkTranscript(meetingId, transcriptContent as string),
     ];
 
     await replaceMeetingDocuments(meetingId, documents);

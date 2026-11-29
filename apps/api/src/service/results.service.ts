@@ -1,5 +1,6 @@
 import { prisma } from '@repo/db';
-import { NotFoundException } from '../utils/app-error.js';
+import { BadRequestException, NotFoundException } from '../utils/app-error.js';
+import { isUsableTranscript } from '../utils/transcript.js';
 
 const getOwnedMeeting = async (meetingId: string, userId: string) => {
     const meeting = await prisma.meeting.findFirst({
@@ -17,6 +18,19 @@ const getOwnedMeeting = async (meetingId: string, userId: string) => {
     }
 
     return meeting;
+};
+
+const assertUsableTranscript = async (meetingId: string): Promise<void> => {
+    const transcript = await prisma.transcript.findUnique({
+        where: { meetingId },
+        select: { content: true },
+    });
+
+    if (!isUsableTranscript(transcript?.content)) {
+        throw new BadRequestException(
+            'Transcript is missing or unusable; derived results are unavailable.',
+        );
+    }
 };
 
 export const getTranscriptResultService = async (
@@ -39,6 +53,12 @@ export const getTranscriptResultService = async (
         throw new NotFoundException('Transcript not found');
     }
 
+    if (!isUsableTranscript(transcript.content)) {
+        throw new BadRequestException(
+            'Transcript is missing or unusable; derived results are unavailable.',
+        );
+    }
+
     return transcript;
 };
 
@@ -47,6 +67,7 @@ export const getSummaryResultService = async (
     userId: string,
 ) => {
     await getOwnedMeeting(meetingId, userId);
+    await assertUsableTranscript(meetingId);
 
     const summary = await prisma.summary.findUnique({
         where: { meetingId },
@@ -72,6 +93,7 @@ export const getIntelligenceResultService = async (
     userId: string,
 ) => {
     await getOwnedMeeting(meetingId, userId);
+    await assertUsableTranscript(meetingId);
 
     const intelligence = await prisma.meetingIntelligence.findUnique({
         where: { meetingId },

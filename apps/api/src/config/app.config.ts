@@ -37,6 +37,10 @@ const envSchema = z.object({
 
     // Uploads are capped after completion using authoritative object metadata.
     MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
+    MAX_MEETING_DURATION_SECONDS: z.coerce.number().int().positive().default(18_000),
+
+    // Results and chat must not expose artifacts built from unusable transcripts.
+    MIN_TRANSCRIPT_CHARS: z.coerce.number().int().nonnegative().default(20),
 });
 
 export const env = envSchema.parse(process.env);

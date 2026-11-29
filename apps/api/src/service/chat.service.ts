@@ -1,4 +1,4 @@
-import { ChatRole, Prisma, prisma } from '@repo/db';
+import { ChatRole, IntelligenceStatus, MeetingStatus, Prisma, prisma } from '@repo/db';
 import {
     generateRagAnswer,
     retrieveDocuments,
@@ -7,6 +7,7 @@ import {
 } from '@repo/rag';
 
 import { BadRequestException, NotFoundException } from '../utils/app-error.js';
+import { isUsableTranscript } from '../utils/transcript.js';
 
 const HISTORY_TURN_LIMIT = 8;
 const HISTORY_TOKEN_BUDGET = 2000;
@@ -20,7 +21,7 @@ const findOwnedMeeting = async (meetingId: string, userId: string) => {
             id: meetingId,
             createdById: userId,
         },
-        select: { id: true },
+        select: { id: true, status: true },
     });
 
     if (!meeting) {
@@ -96,8 +97,31 @@ export const askMeetingQuestionService = async (
     }
 
     const meeting = await findOwnedMeeting(meetingId, userId);
-    const history = await loadRecentTurns(meeting.id);
+    if (meeting.status !== MeetingStatus.COMPLETED) {
+        throw new BadRequestException('Meeting is still processing; chat is unavailable.');
+    }
 
+    const [transcript, intelligence] = await Promise.all([
+        prisma.transcript.findUnique({
+            where: { meetingId: meeting.id },
+            select: { content: true },
+        }),
+        prisma.meetingIntelligence.findUnique({
+            where: { meetingId: meeting.id },
+            select: { status: true },
+        }),
+    ]);
+
+    if (!isUsableTranscript(transcript?.content)) {
+        throw new BadRequestException(
+            'Meeting transcript is missing or unusable; chat is unavailable.',
+        );
+    }
+    if (intelligence?.status !== IntelligenceStatus.READY) {
+        throw new BadRequestException('Meeting intelligence is not ready for chat.');
+    }
+
+    const history = await loadRecentTurns(meeting.id);
     const documents = await retrieveDocuments(meeting.id, question);
     const answer = await generateRagAnswer({
         question,

@@ -19,10 +19,21 @@ export const getRecordingById = async (recordingId: string) => {
     return recording;
 };
 
+export interface RecordingStatusDiagnostics {
+    processingStage?: string | null;
+    failureCode?: string | null;
+    attempt?: number | null;
+    maxAttempts?: number | null;
+    nextRetryAt?: Date | null;
+    provider?: string | null;
+    requestId?: string | null;
+}
+
 export const updateRecordingStatus = async (
     recordingId: string,
     status: RecordingStatus,
     error: string | null = null,
+    diagnostics: RecordingStatusDiagnostics = {},
 ) => {
     await prisma.recording.update({
         where: {
@@ -31,6 +42,7 @@ export const updateRecordingStatus = async (
         data: {
             status,
             error,
+            ...diagnostics,
         },
     });
 
