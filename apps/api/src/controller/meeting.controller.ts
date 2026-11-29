@@ -156,6 +156,7 @@ export const completeMultipartUploadController = asyncHandler(
             body,
             meetingId as string,
             userId as string,
+            req.requestId,
         );
 
         return res.status(200).json({
@@ -286,7 +287,7 @@ export const retryMeetingController = asyncHandler(
         const { meetingId } = meetingIdParamSchema.parse(req.params);
         const userId = req.user!.userId;
 
-        const result = await retryMeetingService(meetingId, userId);
+        const result = await retryMeetingService(meetingId, userId, req.requestId);
 
         return res.status(HTTPSTATUS.OK).json({
             message: 'Meeting retry queued successfully',
@@ -301,7 +302,7 @@ export const updateMeetingTypeController = asyncHandler(
         const body = updateMeetingTypeSchema.parse(req.body);
         const userId = req.user!.userId;
 
-        const result = await updateMeetingTypeService(body, meetingId, userId);
+        const result = await updateMeetingTypeService(body, meetingId, userId, req.requestId);
 
         return res.status(HTTPSTATUS.OK).json({
             message: 'Meeting type updated and rebuild queued successfully',

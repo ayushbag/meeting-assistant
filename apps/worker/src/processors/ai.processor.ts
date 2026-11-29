@@ -4,10 +4,16 @@ import { AI_STAGES, type AIProcessingJob } from '@repo/queue';
 import { logger } from '@repo/logger';
 
 import { env } from '../config/app.config.js';
+import {
+    AiPipelineError,
+    asAiPipelineError,
+    getAiBackoffDelay,
+} from '../services/ai-error.service.js';
 import { getRecordingById } from '../services/recording.service.js';
 import {
     markCompleted,
     markFailed,
+    markRetryWaiting,
     markSummarizing,
     startAIProcessing,
 } from '../services/meeting-status.service.js';
@@ -17,6 +23,7 @@ import {
     createTranscript,
     isUsableTranscript,
     transcribeAudio,
+    type TranscriptionResult,
 } from '../services/transcription.service.js';
 import { runIntelligencePipeline } from '../services/intelligence/pipeline.js';
 import { indexMeetingForRag } from '../services/rag/indexing.service.js';
@@ -37,6 +44,7 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
     logger.info(
         {
             recordingId: job.data.recordingId,
+            correlationId: job.data.correlationId ?? job.data.attemptId,
             fromStage: job.data.fromStage ?? AI_STAGES.TRANSCRIPTION,
         },
         fromIntelligence ? 'Resuming intelligence from stored transcript...' : 'Transcribing audio...',
@@ -48,6 +56,7 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
 
     try {
         let transcript: string;
+        let transcription: TranscriptionResult | undefined;
 
         if (fromIntelligence) {
             // Transcript is already durable: skip download and Gemini speech entirely.
@@ -58,11 +67,12 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
                 select: { content: true },
             });
 
-            if (!stored?.content?.trim()) {
-                throw new Error('Stored transcript is missing or empty; cannot resume intelligence.');
+            const storedContent = stored?.content;
+            if (!isUsableTranscript(storedContent)) {
+                throw new Error('Stored transcript is missing or unusable; cannot resume intelligence.');
             }
 
-            transcript = stored.content;
+            transcript = storedContent as string;
         } else {
             await startAIProcessing(recording.id, recording.meetingId);
 
@@ -76,21 +86,30 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
                 recording.audioFileKey,
             );
 
-            transcript = await transcribeAudio(wavPath);
-
-            // Upsert keeps one transcript row even when an earlier attempt succeeded.
-            await createTranscript(recording.meetingId, transcript);
+            try {
+                transcription = await transcribeAudio(wavPath, {
+                    meetingId: recording.meetingId,
+                    correlationId: job.data.correlationId ?? job.data.attemptId,
+                });
+                transcript = transcription.text;
+            } catch (error) {
+                throw asAiPipelineError(error, 'Transcription', 'TRANSCRIPTION_FAILED');
+            }
 
             if (!isUsableTranscript(transcript)) {
-                logger.info(
-                    {
-                        meetingId: recording.meetingId,
-                        length: transcript.trim().length,
-                        minimum: env.MIN_TRANSCRIPT_CHARS,
-                    },
-                    'Transcript below minimum; skipping intelligence extraction',
+                throw new AiPipelineError(
+                    `Transcription produced no usable transcript; later stages were skipped (minimum ${env.MIN_TRANSCRIPT_CHARS} characters).`,
+                    'TRANSCRIPTION_EMPTY',
                 );
             }
+
+            // Upsert keeps one transcript row even when an earlier attempt succeeded.
+            await createTranscript(recording.meetingId, transcript, {
+                provider: transcription?.provider,
+                model: transcription?.model,
+                promptVersion: transcription?.promptVersion,
+                audioSha256: transcription?.audioSha256,
+            });
 
             // Transcript is durable; summary and intelligence can now run in parallel.
             await markSummarizing(recording.id, recording.meetingId);
@@ -105,8 +124,35 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
         await indexMeetingForRag(recording.meetingId);
 
         await markCompleted(recording.id, recording.meetingId);
-    } catch (error) {
-        await markFailed(recording.id, recording.meetingId, error);
+    } catch (rawError) {
+        const error = asAiPipelineError(rawError, 'AI processing', 'AI_PROCESSING_FAILED');
+        const maxAttempts = job.opts.attempts ?? 1;
+        const canRetryAutomatically =
+            error.kind !== undefined &&
+            error.kind !== 'permanent' &&
+            job.attemptsMade < maxAttempts;
+
+        if (canRetryAutomatically) {
+            await markRetryWaiting(recording.id, recording.meetingId, error, {
+                stage: fromIntelligence ? 'intelligence' : 'transcription',
+                failureCode: error.code,
+                attempt: job.attemptsMade,
+                maxAttempts,
+                nextRetryAt: new Date(Date.now() + getAiBackoffDelay(job.attemptsMade, undefined, error)),
+                provider: error.provider,
+                requestId: error.requestId,
+            });
+        } else {
+            await markFailed(recording.id, recording.meetingId, error, {
+                processingStage: fromIntelligence ? 'intelligence' : 'transcription',
+                failureCode: error.code,
+                attempt: job.attemptsMade,
+                maxAttempts,
+                provider: error.provider,
+                requestId: error.requestId,
+            });
+        }
+
         throw error;
     } finally {
         // Cleanup temp files

@@ -24,6 +24,7 @@ import {
 } from './rag/document-builder.js';
 import { indexMeetingForRag } from './rag/indexing.service.js';
 import { runSummaryPipeline } from './summary/pipeline.js';
+import { isUsableTranscript } from '../utils/transcript.js';
 
 export const RETRY_ACTIONS = {
     REUPLOAD_REQUIRED: 'REUPLOAD_REQUIRED',
@@ -155,9 +156,9 @@ export const decideRetry = async (meetingId: string): Promise<RetryDecision> => 
         };
     }
 
-    const transcript = meeting.transcript?.content?.trim();
+    const transcript = meeting.transcript?.content;
 
-    if (!transcript) {
+    if (!isUsableTranscript(transcript)) {
         return {
             action: RETRY_ACTIONS.PROCESS_AI,
             recordingId: recording.id,
@@ -188,7 +189,7 @@ export const decideRetry = async (meetingId: string): Promise<RetryDecision> => 
 
     const indexCheck = await checkIndex(
         meetingId,
-        transcript,
+        transcript as string,
         intelligence!,
     );
 
@@ -207,7 +208,10 @@ export const decideRetry = async (meetingId: string): Promise<RetryDecision> => 
     };
 };
 
-const enqueueExtraction = async (recordingId: string): Promise<string | undefined> => {
+const enqueueExtraction = async (
+    recordingId: string,
+    correlationId?: string,
+): Promise<string | undefined> => {
     const attemptId = randomUUID();
     const queue = createMediaExtractionQueue({
         connection: getRedisConnection(),
@@ -221,7 +225,11 @@ const enqueueExtraction = async (recordingId: string): Promise<string | undefine
 
     const job = await queue.add(
         JOB_NAMES.EXTRACT_AUDIO,
-        { recordingId, attemptId } satisfies MediaExtractionJob,
+        {
+            recordingId,
+            attemptId,
+            correlationId: correlationId ?? attemptId,
+        } satisfies MediaExtractionJob,
         { jobId: `${recordingId}-extract-${attemptId}` },
     );
 
@@ -233,12 +241,18 @@ const enqueueExtraction = async (recordingId: string): Promise<string | undefine
 const enqueueAI = async (
     recordingId: string,
     fromStage: AIStage | undefined,
+    correlationId?: string,
 ): Promise<string | undefined> => {
     const attemptId = randomUUID();
 
     const job = await getAIProcessingQueue().add(
         JOB_NAMES.PROCESS_AI,
-        { recordingId, attemptId, fromStage } satisfies AIProcessingJob,
+        {
+            recordingId,
+            attemptId,
+            fromStage,
+            correlationId: correlationId ?? attemptId,
+        } satisfies AIProcessingJob,
         { jobId: `${recordingId}-ai-${attemptId}` },
     );
 
@@ -254,11 +268,12 @@ const regenerateSummary = async (meetingId: string, recordingId: string) => {
             select: { content: true },
         });
 
-        if (!transcript?.content?.trim()) {
-            throw new Error('Stored transcript is missing or empty; cannot regenerate summary.');
+        const content = transcript?.content;
+        if (!isUsableTranscript(content)) {
+            throw new Error('Stored transcript is missing or unusable; cannot regenerate summary.');
         }
 
-        await runSummaryPipeline(transcript.content, meetingId);
+        await runSummaryPipeline(content as string, meetingId);
         await markCompleted(recordingId, meetingId);
 
         logger.info({ meetingId }, 'Summary regenerated from stored transcript');
@@ -281,12 +296,16 @@ const reindexMeeting = async (meetingId: string, recordingId: string) => {
 };
 
 /** Apply the earliest-safe retry stage and return what was enqueued or repaired. */
-export const retryMeetingProcessing = async (meetingId: string): Promise<RetryDecision> => {
+export const retryMeetingProcessing = async (
+    meetingId: string,
+    correlationId?: string,
+): Promise<RetryDecision> => {
     const decision = await decideRetry(meetingId);
 
     logger.info(
         {
             meetingId,
+            correlationId,
             action: decision.action,
             fromStage: decision.fromStage,
             reason: decision.reason,
@@ -296,11 +315,11 @@ export const retryMeetingProcessing = async (meetingId: string): Promise<RetryDe
 
     switch (decision.action) {
         case RETRY_ACTIONS.EXTRACT_AUDIO: {
-            const jobId = await enqueueExtraction(decision.recordingId!);
+            const jobId = await enqueueExtraction(decision.recordingId!, correlationId);
             return { ...decision, jobId };
         }
         case RETRY_ACTIONS.PROCESS_AI: {
-            const jobId = await enqueueAI(decision.recordingId!, decision.fromStage);
+            const jobId = await enqueueAI(decision.recordingId!, decision.fromStage, correlationId);
             return { ...decision, jobId };
         }
         case RETRY_ACTIONS.REGENERATE_SUMMARY: {

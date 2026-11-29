@@ -10,8 +10,8 @@ let aiProcessingQueue: ReturnType<typeof createAIProcessingQueue> | undefined;
  * Used by the media processor to enqueue transcription jobs once the WAV is
  * safely stored. Kept separate from the API-side media-extraction queue.
  *
- * Default job options mirror the API queues: 3 retries with exponential
- * backoff starting at 5s, bounded completed/failed job sets.
+ * Default job options mirror the API queues: 3 retries with error-aware
+ * backoff, bounded completed/failed job sets.
  */
 export const getAIProcessingQueue = (): ReturnType<typeof createAIProcessingQueue> => {
     if (!aiProcessingQueue) {
@@ -19,7 +19,7 @@ export const getAIProcessingQueue = (): ReturnType<typeof createAIProcessingQueu
             connection: getRedisConnection(),
             defaultJobOptions: {
                 attempts: 3,
-                backoff: { type: 'exponential', delay: 5000 },
+                backoff: { type: 'custom', delay: 0 },
                 removeOnComplete: { count: 1000 },
                 removeOnFail: { count: 5000 },
             },

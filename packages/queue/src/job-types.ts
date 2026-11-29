@@ -4,6 +4,8 @@ export interface MediaExtractionJob {
     recordingId: string;
     /** Unique per enqueue so a retained failed job never blocks a retry. */
     attemptId?: string;
+    /** Correlates this job with the originating HTTP request or retry chain. */
+    correlationId?: string;
 }
 
 export interface AIProcessingJob {
@@ -12,6 +14,8 @@ export interface AIProcessingJob {
     attemptId?: string;
     /** Resume point. Omitted means start at transcription. */
     fromStage?: AIStage;
+    /** Correlates this job with the originating HTTP request or retry chain. */
+    correlationId?: string;
 }
 
 export type MeetingTypeValue =
@@ -28,6 +32,8 @@ export interface RetryProcessingJob {
     meetingId: string;
     /** Unique per enqueue so a retained failed job never blocks a retry. */
     attemptId?: string;
+    /** Correlates this job with the originating HTTP request. */
+    correlationId?: string;
 }
 
 export interface RebuildMeetingTypeJob {
@@ -35,6 +41,8 @@ export interface RebuildMeetingTypeJob {
     meetingType: MeetingTypeValue;
     /** Unique per enqueue so a retained failed job never blocks a retry. */
     attemptId?: string;
+    /** Correlates this job with the originating HTTP request. */
+    correlationId?: string;
 }
 
 export type MaintenanceJob = RetryProcessingJob | RebuildMeetingTypeJob;

@@ -12,8 +12,11 @@ import { getRecordingById, updateRecording } from '../services/recording.service
 import {
     finishMediaExtraction,
     markFailed,
+    markRetryWaiting,
     startMediaExtraction,
 } from '../services/meeting-status.service.js';
+import { classifyAiError, getAiBackoffDelay } from '../services/ai-error.service.js';
+import { assertMeetingDurationWithinLimit } from '../services/audio-guardrails.js';
 import { downloadToTemp } from '../services/storage.service.js';
 import { cleanupTempFiles, getMediaMetadata } from '../services/media.service.js';
 import {
@@ -33,7 +36,10 @@ import {
  * learning/architecture-decisions.md §7 (deploy-day swap, no rewrite).
  */
 export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) => {
-    logger.info({ recordingId: job.data.recordingId }, 'Extracting audio...');
+    logger.info(
+        { recordingId: job.data.recordingId, correlationId: job.data.correlationId },
+        'Extracting audio...',
+    );
 
     const recording = await getRecordingById(job.data.recordingId);
 
@@ -46,6 +52,7 @@ export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) =>
         localPath = await downloadToTemp(recording.id, recording.fileName, recording.fileKey);
 
         const metadata = await getMediaMetadata(localPath);
+        assertMeetingDurationWithinLimit(metadata.duration);
 
         // Update duration and size in DB
         await updateRecording(recording.id, metadata);
@@ -83,7 +90,11 @@ export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) =>
             const attemptId = randomUUID();
             await aiQueue.add(
                 JOB_NAMES.PROCESS_AI,
-                { recordingId: recording.id, attemptId } satisfies AIProcessingJob,
+                {
+                    recordingId: recording.id,
+                    attemptId,
+                    correlationId: job.data.correlationId ?? attemptId,
+                } satisfies AIProcessingJob,
                 { jobId: `${recording.id}-${attemptId}` },
             );
         }
@@ -112,7 +123,26 @@ export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) =>
             );
         }
     } catch (error) {
-        await markFailed(recording.id, recording.meetingId, error);
+        const maxAttempts = job.opts.attempts ?? 1;
+        const canRetryAutomatically =
+            classifyAiError(error) !== 'permanent' && job.attemptsMade < maxAttempts;
+
+        if (canRetryAutomatically) {
+            await markRetryWaiting(recording.id, recording.meetingId, error, {
+                stage: 'audio-extraction',
+                failureCode: 'MEDIA_EXTRACTION_FAILED',
+                attempt: job.attemptsMade,
+                maxAttempts,
+                nextRetryAt: new Date(Date.now() + getAiBackoffDelay(job.attemptsMade, undefined, error as Error)),
+            });
+        } else {
+            await markFailed(recording.id, recording.meetingId, error, {
+                processingStage: 'audio-extraction',
+                failureCode: 'MEDIA_EXTRACTION_FAILED',
+                attempt: job.attemptsMade,
+                maxAttempts,
+            });
+        }
         throw error;
     } finally {
         // Cleanup temp files

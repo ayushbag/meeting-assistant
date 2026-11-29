@@ -11,6 +11,7 @@ import { getRedisConnection } from './redis.config.js';
 import { processMediaExtractionJob } from '../processors/media.processor.js';
 import { processAIJob } from '../processors/ai.processor.js';
 import { processMaintenanceJob } from '../processors/maintenance.processor.js';
+import { getAiBackoffDelay } from '../services/ai-error.service.js';
 
 let mediaExtractionWorker: Worker<MediaExtractionJob> | undefined;
 let aiWorker: Worker<AIProcessingJob> | undefined;
@@ -40,6 +41,9 @@ export const getMediaExtractionWorker = (): Worker<MediaExtractionJob> => {
             {
                 connection: getRedisConnection(),
                 concurrency: 2,
+                stalledInterval: 30_000,
+                maxStalledCount: 2,
+                lockDuration: 300_000,
             },
         );
     }
@@ -70,6 +74,12 @@ export const getAIWorker = (): Worker<AIProcessingJob> => {
             {
                 connection: getRedisConnection(),
                 concurrency: 5,
+                stalledInterval: 30_000,
+                maxStalledCount: 2,
+                lockDuration: 180_000,
+                settings: {
+                    backoffStrategy: getAiBackoffDelay,
+                },
             },
         );
     }
@@ -91,6 +101,9 @@ export const getMaintenanceWorker = (): Worker<MaintenanceJob> => {
             {
                 connection: getRedisConnection(),
                 concurrency: 1,
+                stalledInterval: 30_000,
+                maxStalledCount: 2,
+                lockDuration: 120_000,
             },
         );
     }

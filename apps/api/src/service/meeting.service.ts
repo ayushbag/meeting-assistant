@@ -400,6 +400,7 @@ export const completeMultipartUploadService = async (
     body: z.infer<typeof completeMultipartUploadSchema>,
     meetingId: string,
     userId: string,
+    correlationId?: string,
 ) => {
     const ownedRecording = await findOwnedRecordingForUpload(
         body.fileKey,
@@ -472,6 +473,7 @@ export const completeMultipartUploadService = async (
         JOB_NAMES.EXTRACT_AUDIO,
         {
             recordingId: recording.id,
+            correlationId,
         },
         {
             jobId: recording.id,
@@ -500,6 +502,13 @@ export const getMeetingStatusService = async (meetingId: string, userId: string)
                 select: {
                     status: true,
                     error: true,
+                    processingStage: true,
+                    failureCode: true,
+                    attempt: true,
+                    maxAttempts: true,
+                    nextRetryAt: true,
+                    provider: true,
+                    requestId: true,
                 },
             },
             intelligence: {
@@ -523,19 +532,27 @@ export const getMeetingStatusService = async (meetingId: string, userId: string)
         meetingError: meeting.error,
         recordingError: meeting.recording?.error ?? null,
         intelligenceError: meeting.intelligence?.error ?? null,
+        processingStage: meeting.recording?.processingStage ?? null,
+        failureCode: meeting.recording?.failureCode ?? null,
+        attempt: meeting.recording?.attempt ?? null,
+        maxAttempts: meeting.recording?.maxAttempts ?? null,
+        nextRetryAt: meeting.recording?.nextRetryAt?.toISOString() ?? null,
+        provider: meeting.recording?.provider ?? null,
+        requestId: meeting.recording?.requestId ?? null,
     }
 };
 
 export const retryMeetingService = async (
     meetingId: string,
     userId: string,
+    correlationId?: string,
 ) => {
     await getMeetingService(meetingId, userId);
 
     const attemptId = randomUUID();
     const job = await getMaintenanceQueue().add(
         JOB_NAMES.RETRY_PROCESSING,
-        { meetingId, attemptId },
+        { meetingId, attemptId, correlationId },
         { jobId: `${meetingId}-retry-${attemptId}` },
     );
 
@@ -550,6 +567,7 @@ export const updateMeetingTypeService = async (
     body: z.infer<typeof updateMeetingTypeSchema>,
     meetingId: string,
     userId: string,
+    correlationId?: string,
 ) => {
     await getMeetingService(meetingId, userId);
 
@@ -567,7 +585,7 @@ export const updateMeetingTypeService = async (
     const attemptId = randomUUID();
     const job = await getMaintenanceQueue().add(
         JOB_NAMES.REBUILD_MEETING_TYPE,
-        { meetingId, meetingType: body.type, attemptId },
+        { meetingId, meetingType: body.type, attemptId, correlationId },
         { jobId: `${meetingId}-type-${attemptId}` },
     );
 

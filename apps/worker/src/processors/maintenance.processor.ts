@@ -11,7 +11,7 @@ import { retryMeetingProcessing } from '../services/retry.service.js';
 export const processMaintenanceJob = async (job: Job<MaintenanceJob>) => {
     switch (job.name) {
         case JOB_NAMES.RETRY_PROCESSING:
-            return retryMeetingProcessing(job.data.meetingId);
+            return retryMeetingProcessing(job.data.meetingId, job.data.correlationId);
 
         case JOB_NAMES.REBUILD_MEETING_TYPE: {
             const data = job.data as RebuildMeetingTypeJob;
