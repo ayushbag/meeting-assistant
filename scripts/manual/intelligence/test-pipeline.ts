@@ -1,4 +1,4 @@
-import { runIntelligencePipeline } from "./pipeline.js";
+import { runIntelligencePipeline } from "../../../apps/worker/src/services/intelligence/pipeline.js";
 
 // type: other
 // const transcript = `

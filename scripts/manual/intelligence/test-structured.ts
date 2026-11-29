@@ -1,4 +1,4 @@
-import { ai } from '../../config/ai.config.js';
+import { ai } from '../../../apps/worker/src/config/ai.config.js';
 
 const schema = {
     type: 'object',

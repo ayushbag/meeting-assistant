@@ -1,4 +1,4 @@
-import { runSummaryPipeline } from './pipeline.js';
+import { runSummaryPipeline } from '../../../apps/worker/src/services/summary/pipeline.js';
 
 const transcript = `
 Speaker 1: Are you coming to Pune on Saturday?

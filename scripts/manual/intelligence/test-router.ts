@@ -1,5 +1,5 @@
-import type { MeetingClassification } from './classifier.js';
-import { routeMeeting } from './router.js';
+import type { MeetingClassification } from '../../../apps/worker/src/services/intelligence/classifier.js';
+import { routeMeeting } from '../../../apps/worker/src/services/intelligence/router.js';
 
 const fixtures: MeetingClassification[] = [
     { meetingType: 'business', confidence: 0.8, goal: 'Project planning', language: 'en' },

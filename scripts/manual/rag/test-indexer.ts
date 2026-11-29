@@ -1,5 +1,5 @@
 import { chunkTranscript, indexDocuments } from '@repo/rag';
-import { buildRagDocuments } from './document-builder.js';
+import { buildRagDocuments } from '../../../apps/worker/src/services/rag/document-builder.js';
 
 const meetingId = 'meeting-test-001';
 

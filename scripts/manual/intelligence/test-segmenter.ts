@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
-import { dedupeIntelligence } from './merger.js';
-import type { IntelligenceResult } from './router.js';
-import { segmentTranscript } from './segmenter.js';
+import { dedupeIntelligence } from '../../../apps/worker/src/services/intelligence/merger.js';
+import type { IntelligenceResult } from '../../../apps/worker/src/services/intelligence/router.js';
+import { segmentTranscript } from '../../../apps/worker/src/services/intelligence/segmenter.js';
 
 const quote = "let's target September 15th for the launch";
 

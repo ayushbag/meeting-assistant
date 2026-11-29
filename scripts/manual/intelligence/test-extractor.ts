@@ -1,6 +1,6 @@
-import { classifyMeeting } from './classifier.js';
-import { extractIntelligence } from './extractor.js';
-import { routeMeeting } from './router.js';
+import { classifyMeeting } from '../../../apps/worker/src/services/intelligence/classifier.js';
+import { extractIntelligence } from '../../../apps/worker/src/services/intelligence/extractor.js';
+import { routeMeeting } from '../../../apps/worker/src/services/intelligence/router.js';
 
 // type: other
 const transcript = `

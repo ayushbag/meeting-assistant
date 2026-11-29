@@ -1,9 +1,9 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 
-import type { MeetingClassification } from "./classifier.js";
-import { routeMeeting } from "./router.js";
-import { genericPromptVersion } from "./prompts/generic/v1.js";
-import { genericIntelligenceSchema } from "./schemas/generic.js";
+import type { MeetingClassification } from "../../../apps/worker/src/services/intelligence/classifier.js";
+import { routeMeeting } from "../../../apps/worker/src/services/intelligence/router.js";
+import { genericPromptVersion } from "../../../apps/worker/src/services/intelligence/prompts/generic/v1.js";
+import { genericIntelligenceSchema } from "../../../apps/worker/src/services/intelligence/schemas/generic.js";
 
 const transcript = `
 Speaker 1: Quick standup. Yesterday I finished the billing fix.

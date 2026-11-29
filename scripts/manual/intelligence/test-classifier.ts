@@ -1,4 +1,4 @@
-import { classifyMeeting } from './classifier.js';
+import { classifyMeeting } from '../../../apps/worker/src/services/intelligence/classifier.js';
 
 const transcript = `
 // [00:00] Speaker 1: Today we'll discuss the Q3 roadmap.
