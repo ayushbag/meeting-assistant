@@ -7,6 +7,8 @@
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",
+    "generate": "pnpm --filter @repo/db generate",
+    "migrate:diff": "pnpm --filter @repo/db migrate:diff",
     "test": "vitest run"
   },
   "devDependencies": {
