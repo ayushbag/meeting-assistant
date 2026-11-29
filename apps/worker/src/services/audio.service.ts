@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import { uploadArtifact } from '@repo/storage';
 import { env } from '../config/app.config.js';
+import { assertAudioSizeWithinLimit } from './audio-guardrails.js';
 import { getStorageClient } from '../config/storage.config.js';
 import type { UploadedAudio } from '../types.js';
 import { prisma } from '@repo/db';
@@ -64,6 +65,7 @@ export const uploadExtractedAudio = async (
     const fileName = path.basename(wavPath);
 
     const { size } = await fs.promises.stat(wavPath);
+    assertAudioSizeWithinLimit(size);
 
     const uploadedAudio = await uploadArtifact({
         client: getStorageClient(),

@@ -10,6 +10,19 @@ const envSchema = z.object({
     GEMINI_MODEL: z.string(),
     GEMINI_SPEECH_MODEL: z.string(),
 
+    GROQ_API_KEY: z.string().optional(),
+    GROQ_STT_MODEL: z.string().default('whisper-large-v3-turbo'),
+    GROQ_STT_LANGUAGE: z.string().optional(),
+    GROQ_MAX_FILE_BYTES: z.coerce.number().int().positive().default(25 * 1024 * 1024),
+
+    // Cost guardrails. Defaults stay below Gemini/Groq free daily audio budgets.
+    MAX_MEETING_DURATION_SECONDS: z.coerce.number().int().positive().default(18_000),
+    MAX_TRANSCRIPTION_AUDIO_BYTES: z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(600 * 1024 * 1024),
+
     // S3_ENDPOINT is only set for S3-compatible services like MinIO.
     // Leave it unset in production to use real AWS S3 (D6).
     S3_ENDPOINT: z.url().optional(),
@@ -27,6 +40,28 @@ const envSchema = z.object({
     // Transcripts at or above this many non-whitespace characters are eligible
     // for intelligence extraction. Shorter ones get an explicit empty payload.
     MIN_TRANSCRIPT_CHARS: z.coerce.number().int().nonnegative().default(20),
+
+    // Bounded, jittered AI retry backoff. Provider retry hints are honored
+    // within AI_RETRY_MAX_DELAY_MS.
+    AI_QUOTA_BASE_DELAY_MS: z.coerce.number().int().positive().default(60_000),
+    AI_TRANSIENT_BASE_DELAY_MS: z.coerce.number().int().positive().default(10_000),
+    AI_PERMANENT_BASE_DELAY_MS: z.coerce.number().int().positive().default(5_000),
+    AI_RETRY_MAX_DELAY_MS: z.coerce.number().int().positive().default(300_000),
+
+    // Shared provider capacity controls. Defaults stay below Groq free-tier limits.
+    AI_REDIS_KEY_PREFIX: z.string().min(1).default('meetinglens:ai'),
+    GEMINI_RPM: z.coerce.number().int().positive().default(15),
+    GEMINI_RPD: z.coerce.number().int().positive().default(1_800),
+    GEMINI_ASH: z.coerce.number().int().positive().default(6_000),
+    GEMINI_ASD: z.coerce.number().int().positive().default(24_000),
+    GROQ_RPM: z.coerce.number().int().positive().default(15),
+    GROQ_RPD: z.coerce.number().int().positive().default(1_800),
+    GROQ_ASH: z.coerce.number().int().positive().default(6_000),
+    GROQ_ASD: z.coerce.number().int().positive().default(24_000),
+    AI_CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().positive().default(5),
+    AI_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().positive().default(60_000),
+    AI_CIRCUIT_HALF_OPEN_PROBES: z.coerce.number().int().positive().default(2),
+    AI_CIRCUIT_SUCCESS_THRESHOLD: z.coerce.number().int().positive().default(2),
 });
 
 export const env = envSchema.parse(process.env);

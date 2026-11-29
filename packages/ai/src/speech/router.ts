@@ -1,0 +1,273 @@
+import { stat } from 'node:fs/promises';
+
+import { AIProviderError, toAIProviderError } from '../errors.js';
+import { type ProviderGate } from '../resilience/provider-gate.js';
+import { sleep } from '../resilience/types.js';
+import { formatPromptTimestamp, SPEECH_PROMPT_VERSION } from './prompt.js';
+import {
+    SpeechToTextConfig,
+    SpeechToTextProvider,
+    SpeechToTextProviderType,
+    TranscribeRequest,
+    TranscribeResponse,
+    TranscriptSegment,
+} from './types.js';
+
+export interface SpeechProviderEntry {
+    name: SpeechToTextProviderType;
+    provider: SpeechToTextProvider;
+    config: SpeechToTextConfig;
+}
+
+export interface AudioChunk {
+    audioPath: string;
+    mimeType: string;
+    audioSeconds: number;
+    startOffsetSeconds: number;
+}
+
+export interface AudioChunker {
+    chunk(request: TranscribeRequest, maxFileBytes: number): Promise<AudioChunk[]>;
+    cleanup(chunks: AudioChunk[]): Promise<void>;
+}
+
+export type SpeechRouterEventKind = 'attempt' | 'success' | 'fallback' | 'skipped' | 'failure';
+
+export interface SpeechRouterEvent {
+    provider: SpeechToTextProviderType;
+    kind: SpeechRouterEventKind;
+    message: string;
+    waitMs?: number;
+    error?: AIProviderError;
+}
+
+export interface SpeechProviderRouterConfig {
+    providers: SpeechProviderEntry[];
+    gate?: ProviderGate;
+    chunker?: AudioChunker;
+    chunkConcurrency?: number;
+    onEvent?: (event: SpeechRouterEvent) => void;
+}
+
+type ProviderAttempt =
+    | { kind: 'success'; response: TranscribeResponse }
+    | { kind: 'retryable'; error: AIProviderError };
+
+const estimatedAudioSeconds = (sizeBytes: number, mimeType: string): number => {
+    if (!mimeType.includes('wav')) return 0;
+    return Math.max(0, (sizeBytes - 44) / 32_000);
+};
+
+const mapWithConcurrency = async <T, R>(
+    items: T[],
+    limit: number,
+    handler: (item: T, index: number) => Promise<R>,
+): Promise<R[]> => {
+    const results = new Array<R>(items.length);
+    let next = 0;
+
+    const worker = async (): Promise<void> => {
+        for (;;) {
+            const index = next;
+            next += 1;
+            if (index >= items.length) return;
+            const item = items[index];
+            if (item === undefined) continue;
+            results[index] = await handler(item, index);
+        }
+    };
+
+    const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker);
+    await Promise.all(workers);
+    return results;
+};
+
+const mergeChunkResponses = (
+    chunks: AudioChunk[],
+    responses: TranscribeResponse[],
+): TranscribeResponse => {
+    const combined = chunks
+        .map((chunk, index) => ({ chunk, response: responses[index] }))
+        .filter((entry): entry is { chunk: AudioChunk; response: TranscribeResponse } => Boolean(entry.response))
+        .sort((a, b) => a.chunk.startOffsetSeconds - b.chunk.startOffsetSeconds);
+
+    const text = combined
+        .map(({ response }) => response.text.trim())
+        .filter(Boolean)
+        .join('\n');
+
+    const segments: TranscriptSegment[] = [];
+    for (const { chunk, response } of combined) {
+        for (const segment of response.segments ?? []) {
+            const start = segment.start + chunk.startOffsetSeconds;
+            const end = segment.end + chunk.startOffsetSeconds;
+            const previous = segments[segments.length - 1];
+            if (previous && start < previous.end - 0.5) continue;
+            segments.push({ start, end, text: segment.text });
+        }
+    }
+
+    const first = combined[0]?.response;
+    return {
+        text,
+        provider: first?.provider,
+        model: first?.model,
+        promptVersion: first?.promptVersion ?? SPEECH_PROMPT_VERSION,
+        segments: segments.length > 0 ? segments : undefined,
+    };
+};
+
+export const createSpeechProviderRouter = (
+    config: SpeechProviderRouterConfig,
+): SpeechToTextProvider => {
+    const emit = (event: SpeechRouterEvent): void => config.onEvent?.(event);
+
+    const attempt = async (
+        entry: SpeechProviderEntry,
+        request: TranscribeRequest,
+        audioSeconds: number,
+    ): Promise<ProviderAttempt> => {
+        emit({
+            provider: entry.name,
+            kind: 'attempt',
+            message: 'Attempting transcription',
+            waitMs: 0,
+        });
+
+        if (config.gate) {
+            const decision = await config.gate.acquire(entry.name, audioSeconds);
+            if (!decision.allowed) {
+                const error = new AIProviderError({
+                    provider: entry.name,
+                    kind: 'rate-limit',
+                    message: `Provider skipped: ${decision.reason}`,
+                    retryAfterMs: decision.waitMs,
+                });
+                emit({
+                    provider: entry.name,
+                    kind: 'skipped',
+                    message: error.message,
+                    waitMs: decision.waitMs,
+                    error,
+                });
+                return { kind: 'retryable', error };
+            }
+            if (decision.waitMs > 0) await sleep(decision.waitMs);
+        }
+
+        try {
+            const response = await entry.provider.transcribe(request);
+            await config.gate?.recordSuccess(entry.name);
+            emit({
+                provider: entry.name,
+                kind: 'success',
+                message: 'Transcription succeeded',
+            });
+            return {
+                kind: 'success',
+                response: {
+                    ...response,
+                    provider: response.provider ?? entry.name,
+                    model: response.model ?? entry.config.model,
+                    promptVersion: response.promptVersion ?? SPEECH_PROMPT_VERSION,
+                },
+            };
+        } catch (error) {
+            const normalized = toAIProviderError(error, entry.name);
+            await config.gate?.recordFailure(entry.name, normalized);
+            emit({
+                provider: entry.name,
+                kind: 'failure',
+                message: normalized.message,
+                error: normalized,
+            });
+            return { kind: 'retryable', error: normalized };
+        }
+    };
+
+    return {
+        async transcribe(request: TranscribeRequest): Promise<TranscribeResponse> {
+            const errors: AIProviderError[] = [];
+            const fileSize = (await stat(request.audioPath)).size;
+            const defaultAudioSeconds =
+                request.metadata?.audioSeconds ?? estimatedAudioSeconds(fileSize, request.mimeType);
+
+            for (const [index, entry] of config.providers.entries()) {
+                if (index > 0) {
+                    emit({
+                        provider: entry.name,
+                        kind: 'fallback',
+                        message: 'Falling back to next provider',
+                    });
+                }
+
+                const maxBytes = entry.config.maxFileBytes ?? 0;
+                const needsChunking = maxBytes > 0 && fileSize > maxBytes;
+
+                if (!needsChunking) {
+                    const result = await attempt(entry, request, defaultAudioSeconds);
+                    if (result.kind === 'success') return result.response;
+                    if (result.error.kind === 'permanent') throw result.error;
+                    errors.push(result.error);
+                    continue;
+                }
+
+                if (!config.chunker) {
+                    const error = new AIProviderError({
+                        provider: entry.name,
+                        kind: 'permanent',
+                        message: `Audio file is ${fileSize} bytes, above the ${maxBytes}-byte provider limit, and no chunker is configured`,
+                    });
+                    emit({ provider: entry.name, kind: 'skipped', message: error.message, error });
+                    throw error;
+                }
+
+                const chunks = await config.chunker.chunk(request, maxBytes);
+                try {
+                    const results = await mapWithConcurrency(
+                        chunks,
+                        config.chunkConcurrency ?? 2,
+                        async (chunk) => attempt(
+                            entry,
+                            {
+                                audioPath: chunk.audioPath,
+                                mimeType: chunk.mimeType,
+                                metadata: {
+                                    ...request.metadata,
+                                    audioSeconds: chunk.audioSeconds,
+                                    promptSuffix: `This is a chunk beginning at [${formatPromptTimestamp(chunk.startOffsetSeconds)}]. Continue timestamps from that offset.`,
+                                },
+                            },
+                            chunk.audioSeconds,
+                        ),
+                    );
+
+                    const failure = results.find(
+                        (result): result is Extract<ProviderAttempt, { kind: 'retryable' }> =>
+                            result.kind === 'retryable',
+                    );
+                    if (failure) {
+                        if (failure.error.kind === 'permanent') throw failure.error;
+                        errors.push(failure.error);
+                        continue;
+                    }
+
+                    const responses = results.flatMap((result) =>
+                        result.kind === 'success' ? [result.response] : [],
+                    );
+                    return mergeChunkResponses(chunks, responses);
+                } finally {
+                    await config.chunker.cleanup(chunks);
+                }
+            }
+
+            const detail = errors.map((error) => `${error.provider}: ${error.message}`).join(' | ');
+            throw new AIProviderError({
+                provider: 'chain',
+                kind: 'transient',
+                message: `All speech providers failed. ${detail || 'No provider was available.'}`,
+                cause: errors[0],
+            });
+        },
+    };
+};
