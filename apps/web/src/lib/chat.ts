@@ -14,6 +14,7 @@ export type ChatCitation = {
     | 'discussion_point'
     | 'risk'
     | 'open_question'
+    | 'meeting_detail'
     | 'transcript';
   meetingId: string;
   quote: string;

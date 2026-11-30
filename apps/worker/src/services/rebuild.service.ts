@@ -8,12 +8,9 @@ import { extractIntelligence } from './intelligence/extractor.js';
 import { verifyEvidence } from './intelligence/evidence.js';
 import { mergeIntelligence } from './intelligence/merger.js';
 import { persistIntelligence } from './intelligence/persist.js';
-import { businessPrompt, businessPromptVersion } from './intelligence/prompts/business/v1.js';
-import { genericPrompt, genericPromptVersion } from './intelligence/prompts/generic/v1.js';
-import type { IntelligencePipeline } from './intelligence/router.js';
+import { genericPromptVersion } from './intelligence/prompts/generic/v1.js';
+import { pipelineForType } from './intelligence/router.js';
 import type { CommonIntelligence } from './intelligence/schemas/common.js';
-import { businessIntelligenceSchema } from './intelligence/schemas/business.js';
-import { genericIntelligenceSchema } from './intelligence/schemas/generic.js';
 import { segmentTranscript } from './intelligence/segmenter.js';
 import {
     createIntelligenceStatus,
@@ -34,20 +31,8 @@ const EMPTY_GENERIC_INTELLIGENCE: CommonIntelligence = {
     actionItems: [],
 };
 
-const forcedPipeline = (meetingType: MeetingType): IntelligencePipeline =>
-    meetingType === 'BUSINESS'
-        ? {
-              meetingType: 'business',
-              schema: businessIntelligenceSchema,
-              prompt: businessPrompt,
-              promptVersion: businessPromptVersion,
-          }
-        : {
-              meetingType: 'other',
-              schema: genericIntelligenceSchema,
-              prompt: genericPrompt,
-              promptVersion: genericPromptVersion,
-          };
+const forcedPipeline = (meetingType: MeetingType) =>
+    pipelineForType(meetingType.toLowerCase() as Lowercase<MeetingType>);
 
 const normalizeLanguage = (language: string | null): MeetingClassification['language'] => {
     if (language === 'hi' || language === 'mr' || language === 'other') {
@@ -59,9 +44,9 @@ const normalizeLanguage = (language: string | null): MeetingClassification['lang
 
 /**
  * Rebuild intelligence, summary, and the RAG index from the stored transcript
- * after an owner overrides the meeting type. Dedicated pipelines remain
- * deferred, so only BUSINESS uses the business schema; every other type uses
- * the generic schema while the persisted meeting type keeps the override.
+ * after an owner overrides the meeting type. Supported specialized types use
+ * their matching pipeline; unsupported or OTHER types use the generic schema
+ * while the persisted meeting type keeps the override.
  */
 export const rebuildMeetingType = async (meetingId: string, meetingType: MeetingType) => {
     const meeting = await meetingRepository.findMeetingForRebuild(meetingId);

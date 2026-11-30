@@ -26,6 +26,12 @@ export const actionItemSchema = z.object({
     evidence: evidenceSchema.optional(),
 });
 
+export const findingSchema = z.object({
+    label: z.string().min(1),
+    detail: z.string().optional(),
+    evidence: evidenceSchema.optional(),
+});
+
 export const commonIntelligenceSchema = z.object({
     keyTopics: z.array(z.string()),
 
@@ -47,3 +53,5 @@ export const commonIntelligenceSchema = z.object({
 export type CommonIntelligence = z.infer<
     typeof commonIntelligenceSchema
 >;
+
+export type Finding = z.infer<typeof findingSchema>;

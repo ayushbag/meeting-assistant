@@ -12,6 +12,7 @@ const sourceHrefs: Record<ChatCitation['sourceType'], string> = {
   discussion_point: '#intelligence-discussion_point',
   risk: '#intelligence-risk',
   open_question: '#intelligence-open_question',
+  meeting_detail: '#intelligence',
   transcript: '#transcript',
 };
 

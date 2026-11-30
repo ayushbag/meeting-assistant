@@ -35,6 +35,67 @@ interface Risk {
     evidence?: Evidence;
 }
 
+interface Finding {
+    label: string;
+    detail?: string;
+    evidence?: Evidence;
+    severity?: string;
+    assessment?: string;
+    response?: string;
+    category?: string;
+}
+
+const SPECIALIZED_FIELDS = [
+    'learningObjectives',
+    'concepts',
+    'completedWork',
+    'currentWork',
+    'blockers',
+    'reviewedItems',
+    'findings',
+    'customerNeeds',
+    'objections',
+    'nextSteps',
+    'candidateSignals',
+    'roleRequirements',
+    'questionsAsked',
+    'ideas',
+    'evaluations',
+    'selectedIdeas',
+] as const;
+
+type SpecializedField = (typeof SPECIALIZED_FIELDS)[number];
+
+type StringSpecializedField =
+    | 'learningObjectives'
+    | 'nextSteps'
+    | 'roleRequirements'
+    | 'questionsAsked'
+    | 'selectedIdeas';
+
+type SpecializedIntelligence = {
+    [K in SpecializedField]?: K extends StringSpecializedField ? string[] : Finding[];
+};
+
+const SPECIALIZED_FIELD_LABELS: Record<SpecializedField, string> = {
+    learningObjectives: 'Learning objective',
+    concepts: 'Concept',
+    completedWork: 'Completed work',
+    currentWork: 'Current work',
+    blockers: 'Blocker',
+    reviewedItems: 'Reviewed item',
+    findings: 'Review finding',
+    customerNeeds: 'Customer need',
+    objections: 'Objection',
+    nextSteps: 'Next step',
+    candidateSignals: 'Candidate signal',
+    roleRequirements: 'Role requirement',
+    questionsAsked: 'Question asked',
+    ideas: 'Idea',
+    evaluations: 'Evaluation',
+    selectedIdeas: 'Selected idea',
+};
+
 export interface MeetingIntelligencePayload {
     classification?: {
         goal?: string;
@@ -49,7 +110,7 @@ export interface MeetingIntelligencePayload {
         decisions?: Decision[];
         discussionPoints?: DiscussionPoint[];
         risks?: Risk[];
-    };
+    } & SpecializedIntelligence;
 }
 
 function createId(meetingId: string, sourceType: RagSourceType, index: number): string {
@@ -232,6 +293,46 @@ export function buildRagDocuments(
             metadata: sourceMetadata(`Open question: ${question}`),
         });
     });
+
+    let meetingDetailIndex = 0;
+
+    for (const field of SPECIALIZED_FIELDS) {
+        const values = intelligence[field];
+
+        if (!values) {
+            continue;
+        }
+
+        for (const value of values) {
+            const label = SPECIALIZED_FIELD_LABELS[field];
+            const evidence = typeof value === 'string' ? undefined : value.evidence;
+            const content =
+                typeof value === 'string'
+                    ? `${label}: ${value}`
+                    : [
+                          `${label}: ${value.label}`,
+                          value.detail ? `Detail: ${value.detail}` : undefined,
+                          value.category ? `Category: ${value.category}` : undefined,
+                          value.severity ? `Severity: ${value.severity}` : undefined,
+                          value.assessment ? `Assessment: ${value.assessment}` : undefined,
+                          value.response ? `Response: ${value.response}` : undefined,
+                          evidence?.quote ? `Evidence: "${evidence.quote}"` : undefined,
+                      ]
+                          .filter(Boolean)
+                          .join('\n');
+
+            documents.push({
+                id: createId(meetingId, 'meeting_detail', meetingDetailIndex++),
+                meetingId,
+                sourceType: 'meeting_detail',
+                content,
+                metadata: {
+                    ...sourceMetadata(content, evidence),
+                    field,
+                },
+            });
+        }
+    }
 
     return documents;
 }

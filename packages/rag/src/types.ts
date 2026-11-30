@@ -8,6 +8,7 @@ export type RagSourceType =
     | 'discussion_point'
     | 'risk'
     | 'open_question'
+    | 'meeting_detail'
     | 'transcript';
 
 export interface RagDocument {

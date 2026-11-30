@@ -6,16 +6,19 @@ import {
   CardTitle,
 } from '@repo/ui';
 
+import type { MeetingType } from '@/lib/meetings';
 import type {
   ActionItem,
   Decision,
   DiscussionPoint,
   Evidence,
   ImportantMoment,
+  IntelligenceFinding,
   IntelligencePayload,
   IntelligenceResult,
   Participant,
   Risk,
+  SpecializedIntelligenceFields,
 } from '@/lib/results';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -138,10 +141,107 @@ function riskValue(value: unknown): Risk | null {
     : null;
 }
 
+function findingValue(value: unknown): IntelligenceFinding | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const label = stringValue(value.label);
+  if (!label) {
+    return null;
+  }
+
+  const severityValue = value.severity;
+  const assessmentValue = value.assessment;
+
+  return {
+    label,
+    detail: optionalString(value, 'detail') ?? undefined,
+    evidence: evidenceValue(value.evidence),
+    ...(severityValue === 'low' || severityValue === 'medium' || severityValue === 'high'
+      ? { severity: severityValue }
+      : {}),
+    ...(assessmentValue === 'positive' ||
+    assessmentValue === 'negative' ||
+    assessmentValue === 'neutral'
+      ? { assessment: assessmentValue }
+      : {}),
+    response: optionalString(value, 'response') ?? undefined,
+    category: optionalString(value, 'category') ?? undefined,
+  };
+}
+
 function stringList(value: unknown): string[] {
   return arrayValue(value)
     .map((item) => stringValue(item))
     .filter((item): item is string => item !== null);
+}
+
+type SpecializedSection = {
+  key: keyof SpecializedIntelligenceFields;
+  title: string;
+  kind: 'strings' | 'findings';
+};
+
+const SPECIALIZED_SECTIONS: Partial<Record<MeetingType, SpecializedSection[]>> = {
+  LECTURE: [
+    { key: 'learningObjectives', title: 'Learning objectives', kind: 'strings' },
+    { key: 'concepts', title: 'Concepts', kind: 'findings' },
+  ],
+  STANDUP: [
+    { key: 'completedWork', title: 'Completed work', kind: 'findings' },
+    { key: 'currentWork', title: 'Current work', kind: 'findings' },
+    { key: 'blockers', title: 'Blockers', kind: 'findings' },
+  ],
+  REVIEW: [
+    { key: 'reviewedItems', title: 'Reviewed items', kind: 'findings' },
+    { key: 'findings', title: 'Review findings', kind: 'findings' },
+  ],
+  SALES: [
+    { key: 'customerNeeds', title: 'Customer needs', kind: 'findings' },
+    { key: 'objections', title: 'Objections', kind: 'findings' },
+    { key: 'nextSteps', title: 'Next steps', kind: 'strings' },
+  ],
+  INTERVIEW: [
+    { key: 'candidateSignals', title: 'Candidate signals', kind: 'findings' },
+    { key: 'roleRequirements', title: 'Role requirements', kind: 'strings' },
+    { key: 'questionsAsked', title: 'Questions asked', kind: 'strings' },
+  ],
+  BRAINSTORM: [
+    { key: 'ideas', title: 'Ideas', kind: 'findings' },
+    { key: 'evaluations', title: 'Evaluations', kind: 'findings' },
+    { key: 'selectedIdeas', title: 'Selected ideas', kind: 'strings' },
+  ],
+};
+
+type NormalizedSpecializedSection = SpecializedSection & {
+  strings: string[];
+  findings: IntelligenceFinding[];
+};
+
+function normalizeSpecializedIntelligence(
+  payload: IntelligencePayload | null,
+  type: MeetingType | null,
+): NormalizedSpecializedSection[] {
+  if (!type || !payload) {
+    return [];
+  }
+
+  const record: Record<string, unknown> = payload;
+  const sections = SPECIALIZED_SECTIONS[type] ?? [];
+
+  return sections
+    .map((section) => ({
+      ...section,
+      strings: section.kind === 'strings' ? stringList(record[section.key]) : [],
+      findings:
+        section.kind === 'findings'
+          ? arrayValue(record[section.key])
+              .map(findingValue)
+              .filter((item): item is IntelligenceFinding => item !== null)
+          : [],
+    }))
+    .filter((section) => section.strings.length > 0 || section.findings.length > 0);
 }
 
 type NormalizedIntelligence = {
@@ -225,6 +325,10 @@ type IntelligenceProps = {
 
 export function Intelligence({ data, isLoading = false, error }: IntelligenceProps) {
   const normalized = normalizeIntelligence(data?.payload ?? null);
+  const specializedSections = normalizeSpecializedIntelligence(
+    data?.payload ?? null,
+    data?.type ?? null,
+  );
   const hasBusinessFields =
     normalized.decisions.length > 0 ||
     normalized.discussionPoints.length > 0 ||
@@ -388,6 +492,51 @@ export function Intelligence({ data, isLoading = false, error }: IntelligencePro
                 </Section>
               </>
             ) : null}
+
+            {specializedSections.map((section) => (
+              <Section
+                key={section.key}
+                id={`intelligence-${section.key}`}
+                title={section.title}
+                empty={section.strings.length === 0 && section.findings.length === 0}
+              >
+                {section.strings.length > 0 ? (
+                  <ul className="ml-5 list-disc space-y-1 text-sm">
+                    {section.strings.map((item, index) => (
+                      <li key={`${index}-${item}`}>{item}</li>
+                    ))}
+                  </ul>
+                ) : null}
+
+                {section.findings.length > 0 ? (
+                  <ul className="space-y-3 text-sm">
+                    {section.findings.map((finding, index) => {
+                      const metadata = [
+                        finding.category ? `Category: ${finding.category}` : null,
+                        finding.severity ? `Severity: ${finding.severity}` : null,
+                        finding.assessment ? `Assessment: ${finding.assessment}` : null,
+                        finding.response ? `Response: ${finding.response}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+
+                      return (
+                        <li key={`${index}-${finding.label}`}>
+                          <p className="font-medium">{finding.label}</p>
+                          {finding.detail ? (
+                            <p className="text-muted-foreground">{finding.detail}</p>
+                          ) : null}
+                          {metadata ? (
+                            <p className="text-xs text-muted-foreground">{metadata}</p>
+                          ) : null}
+                          <EvidenceQuote evidence={finding.evidence} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </Section>
+            ))}
           </div>
         ) : null}
       </CardContent>

@@ -8,7 +8,7 @@ export interface PersistIntelligenceInput {
         goal: string;
         language: string;
     };
-    resolvedMeetingType: 'business' | 'other';
+    resolvedMeetingType: Lowercase<MeetingType>;
     intelligence: Prisma.InputJsonValue;
     segmentCount: number;
     promptVersion?: string;

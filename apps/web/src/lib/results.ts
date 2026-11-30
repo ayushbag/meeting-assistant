@@ -76,7 +76,42 @@ export type BusinessIntelligencePayload = CommonIntelligencePayload & {
   risks: Risk[];
 };
 
-export type IntelligencePayload = CommonIntelligencePayload | BusinessIntelligencePayload;
+export type IntelligenceFinding = {
+  label: string;
+  detail?: string;
+  evidence?: Evidence;
+  severity?: 'low' | 'medium' | 'high';
+  assessment?: 'positive' | 'negative' | 'neutral';
+  response?: string;
+  category?: string;
+};
+
+export type SpecializedIntelligenceFields = {
+  learningObjectives?: string[];
+  concepts?: IntelligenceFinding[];
+  completedWork?: IntelligenceFinding[];
+  currentWork?: IntelligenceFinding[];
+  blockers?: IntelligenceFinding[];
+  reviewedItems?: IntelligenceFinding[];
+  findings?: IntelligenceFinding[];
+  customerNeeds?: IntelligenceFinding[];
+  objections?: IntelligenceFinding[];
+  nextSteps?: string[];
+  candidateSignals?: IntelligenceFinding[];
+  roleRequirements?: string[];
+  questionsAsked?: string[];
+  ideas?: IntelligenceFinding[];
+  evaluations?: IntelligenceFinding[];
+  selectedIdeas?: string[];
+};
+
+export type IntelligencePayload = CommonIntelligencePayload &
+  Partial<{
+    decisions: Decision[];
+    discussionPoints: DiscussionPoint[];
+    risks: Risk[];
+  }> &
+  SpecializedIntelligenceFields;
 
 export type IntelligenceResult = {
   meetingId: string;
