@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 
-import { prisma } from '@repo/db';
+import { transcriptRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 
 import { ai, getTranscriptionCacheVersions } from '../config/ai.config.js';
@@ -36,16 +36,7 @@ export const transcribeAudio = async (
     const audioSha256 = createHash('sha256').update(bytes).digest('hex');
 
     if (options.meetingId) {
-        const cached = await prisma.transcript.findUnique({
-            where: { meetingId: options.meetingId },
-            select: {
-                content: true,
-                provider: true,
-                model: true,
-                promptVersion: true,
-                audioSha256: true,
-            },
-        });
+        const cached = await transcriptRepository.findTranscriptCache(options.meetingId);
 
         if (
             cached &&
@@ -126,25 +117,11 @@ export const createTranscript = async (
 ) => {
     // Upsert (Transcript.meetingId is @unique) so a retried AI job never crashes
     // on a duplicate after the first attempt already persisted the transcript.
-    const transcript = await prisma.transcript.upsert({
-        where: {
-            meetingId,
-        },
-        create: {
-            meetingId,
-            content,
-            provider: options.provider,
-            model: options.model,
-            promptVersion: options.promptVersion,
-            audioSha256: options.audioSha256,
-        },
-        update: {
-            content,
-            provider: options.provider,
-            model: options.model,
-            promptVersion: options.promptVersion,
-            audioSha256: options.audioSha256,
-        },
+    const transcript = await transcriptRepository.upsertTranscript(meetingId, content, {
+        provider: options.provider,
+        model: options.model,
+        promptVersion: options.promptVersion,
+        audioSha256: options.audioSha256,
     });
 
     logger.info(

@@ -10,7 +10,7 @@ import { env } from '../config/app.config.js';
 import { assertAudioSizeWithinLimit } from './audio-guardrails.js';
 import { getStorageClient } from '../config/storage.config.js';
 import type { UploadedAudio } from '../types.js';
-import { prisma } from '@repo/db';
+import { recordingRepository } from '@repo/db/repositories';
 
 const execFileAsync = promisify(execFile);
 
@@ -95,16 +95,11 @@ export const uploadExtractedAudio = async (
 };
 
 export const updateRecordingAudio = async (recordingId: string, audio: UploadedAudio) => {
-    await prisma.recording.update({
-        where: {
-            id: recordingId,
-        },
-        data: {
-            audioFileName: audio.fileName,
-            audioFileKey: audio.fileKey,
-            audioMimeType: audio.mimeType,
-            audioSize: BigInt(audio.size),
-        },
+    await recordingRepository.updateRecordingAudio(recordingId, {
+        audioFileName: audio.fileName,
+        audioFileKey: audio.fileKey,
+        audioMimeType: audio.mimeType,
+        audioSize: BigInt(audio.size),
     });
 
     // logging

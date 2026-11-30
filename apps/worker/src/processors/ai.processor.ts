@@ -1,5 +1,5 @@
 import { Job } from 'bullmq';
-import { prisma } from '@repo/db';
+import { transcriptRepository } from '@repo/db/repositories';
 import { AI_STAGES, type AIProcessingJob } from '@repo/queue';
 import { logger } from '@repo/logger';
 
@@ -65,10 +65,7 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
             // Transcript is already durable: skip download and Gemini speech entirely.
             await markSummarizing(recording.id, recording.meetingId);
 
-            const stored = await prisma.transcript.findUnique({
-                where: { meetingId: recording.meetingId },
-                select: { content: true },
-            });
+            const stored = await transcriptRepository.findTranscriptContent(recording.meetingId);
 
             const storedContent = stored?.content;
             if (!isUsableTranscript(storedContent)) {

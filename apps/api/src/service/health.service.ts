@@ -1,5 +1,5 @@
 import { logger } from '@repo/logger';
-import { prisma } from '@repo/db';
+import { diagnosticsRepository } from '@repo/db/repositories';
 import { checkQdrantHealth } from '@repo/rag';
 import { checkStorageHealth } from '@repo/storage';
 
@@ -58,7 +58,7 @@ const runCheck = async (check: () => Promise<unknown>): Promise<HealthCheckResul
 
 export const getReadiness = async (requestId?: string): Promise<ReadinessResult> => {
     const [database, redis, storage, qdrant] = await Promise.all([
-        runCheck(() => prisma.$queryRaw`SELECT 1`),
+        runCheck(() => diagnosticsRepository.pingDatabase()),
         runCheck(() => getRedisConnection().ping()),
         runCheck(() => checkStorageHealth(getStorageClient(), storageBucket)),
         runCheck(() => checkQdrantHealth()),

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import z from 'zod';
 import { registerSchema, loginSchema } from '../validation/auth.validation.js';
 import { hashValue, comparePassword } from '../utils/bcrpyt.js';
-import { prisma } from '@repo/db';
+import { refreshSessionRepository, userRepository } from '@repo/db/repositories';
 import { BadRequestException, UnauthorizedException } from '../utils/app-error.js';
 import { ErrorCodeEnum } from '../enums/error-code.enum.js';
 import { hashEmail, logAuthEvent } from '../utils/audit.js';
@@ -37,12 +37,10 @@ const issueAuthSession = async (payload: AuthPayload): Promise<IssuedTokens> => 
     const accessToken = signAccessToken(payload);
     const refreshToken = signRefreshToken(payload);
 
-    await prisma.refreshSession.create({
-        data: {
-            userId: payload.userId,
-            tokenHash: hashRefreshToken(refreshToken),
-            expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
-        },
+    await refreshSessionRepository.createRefreshSession({
+        userId: payload.userId,
+        tokenHash: hashRefreshToken(refreshToken),
+        expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
     });
 
     return { accessToken, refreshToken };
@@ -57,10 +55,7 @@ export const registerUserService = async (body: z.infer<typeof registerSchema>) 
     const { email, name, password } = body;
 
     // 1. Check for existing user to avoid duplicate registration
-    const existingUser = await prisma.user.findUnique({
-        where: { email },
-        select: { id: true },
-    });
+    const existingUser = await userRepository.findRegistrationUserByEmail(email);
 
     if (existingUser) {
         logAuthEvent('auth.register_duplicate', { emailHash: hashEmail(email) });
@@ -74,21 +69,10 @@ export const registerUserService = async (body: z.infer<typeof registerSchema>) 
     const passwordHash = await hashValue(password, 12);
 
     // 3. Create the user
-    const user = await prisma.user.create({
-        data: {
-            name,
-            email,
-            password: passwordHash,
-            isEmailVerified: false,
-        },
-        select: {
-            id: true,
-            name: true,
-            email: true,
-            createdAt: true,
-            updatedAt: true,
-            isEmailVerified: true,
-        },
+    const user = await userRepository.createRegisteredUser({
+        name,
+        email,
+        password: passwordHash,
     });
 
     // 4. Issue tokens and persist the refresh session
@@ -132,9 +116,7 @@ export const loginUserService = async (body: z.infer<typeof loginSchema>) => {
     const { email, password } = body;
 
     // 1. Find user by email
-    const user = await prisma.user.findUnique({
-        where: { email },
-    });
+    const user = await userRepository.findLoginUserByEmail(email);
 
     if (!user) {
         logAuthEvent('auth.login_failed', {
@@ -211,58 +193,22 @@ type GoogleUserData = {
  * If a user exists but hasn't linked their Google account, link it.
  */
 export const findOrCreateExistingUser = async (googleUser: GoogleUserData) => {
-    const existingUser = await prisma.user.findUnique({
-        where: { email: googleUser.email },
-        select: {
-            id: true,
-            email: true,
-            name: true,
-            createdAt: true,
-            googleId: true,
-            avatar: true,
-            isEmailVerified: true,
-        },
-    });
+    const existingUser = await userRepository.findGoogleUserByEmail(googleUser.email);
 
     if (!existingUser) {
-        return prisma.user.create({
-            data: {
-                email: googleUser.email,
-                name: googleUser.name,
-                avatar: googleUser.avatar,
-                googleId: googleUser.googleId,
-                isEmailVerified: true,
-            },
-            select: {
-                id: true,
-                email: true,
-                name: true,
-                createdAt: true,
-                googleId: true,
-                avatar: true,
-                isEmailVerified: true,
-            },
+        return userRepository.createGoogleUser({
+            email: googleUser.email,
+            name: googleUser.name,
+            avatar: googleUser.avatar,
+            googleId: googleUser.googleId,
         });
     }
 
     // User exists but hasn't linked Google yet — link the account
     if (!existingUser.googleId) {
-        return prisma.user.update({
-            where: { id: existingUser.id },
-            data: {
-                googleId: googleUser.googleId,
-                avatar: googleUser.avatar || existingUser.avatar,
-                isEmailVerified: true,
-            },
-            select: {
-                id: true,
-                email: true,
-                name: true,
-                createdAt: true,
-                googleId: true,
-                avatar: true,
-                isEmailVerified: true,
-            },
+        return userRepository.linkGoogleAccount(existingUser.id, {
+            googleId: googleUser.googleId,
+            avatar: googleUser.avatar || existingUser.avatar,
         });
     }
 
@@ -327,15 +273,7 @@ export const googleCallbackService = async (code: string) => {
 };
 
 const revokeAllUserSessions = async (userId: string) => {
-    await prisma.refreshSession.updateMany({
-        where: {
-            userId,
-            revokedAt: null,
-        },
-        data: {
-            revokedAt: new Date(),
-        },
-    });
+    await refreshSessionRepository.revokeActiveSessions(userId);
 };
 
 /**
@@ -351,24 +289,14 @@ export const refreshTokenService = async (token: string) => {
         throw new UnauthorizedException('Invalid refresh token', ErrorCodeEnum.AUTH_INVALID_TOKEN);
     }
 
-    const user = await prisma.user.findUnique({
-        where: {
-            id: payload.userId,
-        },
-        select: {
-            id: true,
-            email: true,
-        },
-    });
+    const user = await userRepository.findAuthUserById(payload.userId);
 
     if (!user || user.email !== payload.email) {
         throw new UnauthorizedException('Invalid refresh token', ErrorCodeEnum.AUTH_INVALID_TOKEN);
     }
 
     const tokenHash = hashRefreshToken(token);
-    const session = await prisma.refreshSession.findUnique({
-        where: { tokenHash },
-    });
+    const session = await refreshSessionRepository.findSessionByTokenHash(tokenHash);
 
     if (!session || session.userId !== user.id) {
         throw new UnauthorizedException('Invalid refresh token', ErrorCodeEnum.AUTH_INVALID_TOKEN);
@@ -383,15 +311,7 @@ export const refreshTokenService = async (token: string) => {
         throw new UnauthorizedException('Invalid refresh token', ErrorCodeEnum.AUTH_INVALID_TOKEN);
     }
 
-    const rotated = await prisma.refreshSession.updateMany({
-        where: {
-            id: session.id,
-            revokedAt: null,
-        },
-        data: {
-            revokedAt: new Date(),
-        },
-    });
+    const rotated = await refreshSessionRepository.rotateActiveSession(session.id);
 
     if (rotated.count !== 1) {
         // Another request already rotated this token: treat it as reuse.
@@ -418,20 +338,9 @@ export const logoutUserService = async (token?: string) => {
     if (!token) return;
 
     const tokenHash = hashRefreshToken(token);
-    const session = await prisma.refreshSession.findUnique({
-        where: { tokenHash },
-        select: { userId: true },
-    });
+    const session = await refreshSessionRepository.findSessionUserIdByTokenHash(tokenHash);
 
-    await prisma.refreshSession.updateMany({
-        where: {
-            tokenHash,
-            revokedAt: null,
-        },
-        data: {
-            revokedAt: new Date(),
-        },
-    });
+    await refreshSessionRepository.revokeSessionByTokenHash(tokenHash);
 
     if (session) {
         logAuthEvent('auth.logout', { userId: session.userId });
@@ -451,15 +360,7 @@ export const verifyEmailService = async (token: string) => {
         throw invalidEmailTokenError();
     }
 
-    const user = await prisma.user.findUnique({
-        where: { id: payload.userId },
-        select: {
-            id: true,
-            email: true,
-            updatedAt: true,
-            isEmailVerified: true,
-        },
-    });
+    const user = await userRepository.findUserForVerification(payload.userId);
 
     if (!user || user.email !== payload.email || user.updatedAt.toISOString() !== payload.version) {
         logAuthEvent('email.verify_failed', { reason: 'token_no_longer_valid' });
@@ -467,10 +368,7 @@ export const verifyEmailService = async (token: string) => {
     }
 
     if (!user.isEmailVerified) {
-        await prisma.user.update({
-            where: { id: user.id },
-            data: { isEmailVerified: true },
-        });
+        await userRepository.markEmailVerified(user.id);
     }
 
     logAuthEvent('email.verified', { userId: user.id });
@@ -483,15 +381,7 @@ export const verifyEmailService = async (token: string) => {
  * enumerate registered email addresses.
  */
 export const requestPasswordResetService = async (email: string) => {
-    const user = await prisma.user.findUnique({
-        where: { email },
-        select: {
-            id: true,
-            email: true,
-            password: true,
-            updatedAt: true,
-        },
-    });
+    const user = await userRepository.findUserForPasswordResetRequest(email);
 
     if (!user) {
         logAuthEvent('password_reset.requested_unknown', { emailHash: hashEmail(email) });
@@ -534,15 +424,7 @@ export const resetPasswordService = async (token: string, password: string) => {
         throw invalidEmailTokenError();
     }
 
-    const user = await prisma.user.findUnique({
-        where: { id: payload.userId },
-        select: {
-            id: true,
-            email: true,
-            updatedAt: true,
-            password: true,
-        },
-    });
+    const user = await userRepository.findUserForPasswordResetConfirm(payload.userId);
 
     if (
         !user ||
@@ -556,10 +438,7 @@ export const resetPasswordService = async (token: string, password: string) => {
 
     const passwordHash = await hashValue(password, 12);
 
-    await prisma.user.update({
-        where: { id: user.id },
-        data: { password: passwordHash },
-    });
+    await userRepository.replacePassword(user.id, passwordHash);
     await revokeAllUserSessions(user.id);
 
     logAuthEvent('password_reset.completed', { userId: user.id });

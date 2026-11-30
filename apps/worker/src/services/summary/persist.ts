@@ -1,4 +1,4 @@
-import { prisma } from '@repo/db';
+import { summaryRepository } from '@repo/db/repositories';
 
 type PersistSummaryOptions = {
     promptVersion?: string;
@@ -10,22 +10,8 @@ export const persistSummary = async (
     markdown: string,
     options: PersistSummaryOptions = {},
 ) => {
-    return prisma.summary.upsert({
-        where: {
-            meetingId,
-        },
-
-        create: {
-            meetingId,
-            markdown,
-            promptVersion: options.promptVersion,
-            model: options.model,
-        },
-
-        update: {
-            markdown,
-            promptVersion: options.promptVersion,
-            model: options.model,
-        },
+    return summaryRepository.upsertSummary(meetingId, markdown, {
+        promptVersion: options.promptVersion,
+        model: options.model,
     });
 };

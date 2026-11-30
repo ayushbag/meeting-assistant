@@ -11,7 +11,8 @@ import {
     updateMeetingSchema,
     updateMeetingTypeSchema,
 } from '../validation/meeting.validation.js';
-import { MeetingType, Prisma, prisma, RecordingStatus } from '@repo/db';
+import { MeetingType, Prisma, RecordingStatus } from '@repo/db';
+import { meetingRepository, recordingRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 import { deleteMeetingDocuments } from '@repo/rag';
 import { auditDeniedMeetingAccess } from '../utils/audit.js';
@@ -37,18 +38,7 @@ import { JOB_NAMES } from '@repo/queue';
  * meeting in the URL. Prevents signing or completing another user's upload.
  */
 const findOwnedRecordingForUpload = async (fileKey: string, meetingId: string, userId: string) => {
-    const recording = await prisma.recording.findFirst({
-        where: {
-            fileKey,
-            meeting: { createdById: userId },
-        },
-        select: {
-            id: true,
-            meetingId: true,
-            fileKey: true,
-            status: true,
-        },
-    });
+    const recording = await recordingRepository.findUploadRecordingByKey(fileKey, userId);
 
     if (!recording || recording.meetingId !== meetingId) {
         await auditDeniedMeetingAccess({
@@ -66,19 +56,10 @@ export const createMeetingService = async (
     body: z.infer<typeof createMeetingSchema>,
     userId: string,
 ) => {
-    const meeting = await prisma.meeting.create({
-        data: {
-            title: body.title,
-            description: body.description,
-            createdById: userId,
-        },
-        select: {
-            id: true,
-            title: true,
-            description: true,
-            status: true,
-            createdAt: true,
-        },
+    const meeting = await meetingRepository.createMeeting({
+        title: body.title,
+        description: body.description,
+        createdById: userId,
     });
 
     if (!meeting) {
@@ -114,24 +95,12 @@ export const getMeetingsService = async (
         }
     })();
 
-    const [items, total] = await prisma.$transaction([
-        prisma.meeting.findMany({
-            where,
-            skip: (query.page - 1) * query.limit,
-            take: query.limit,
-            orderBy: [primaryOrder, { id: 'asc' }],
-            select: {
-                id: true,
-                title: true,
-                description: true,
-                status: true,
-                type: true,
-                createdAt: true,
-                updatedAt: true,
-            },
-        }),
-        prisma.meeting.count({ where }),
-    ]);
+    const [items, total] = await meetingRepository.listMeetingsPaged({
+        where,
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+        orderBy: [primaryOrder, { id: 'asc' }],
+    });
 
     return {
         items,
@@ -142,12 +111,7 @@ export const getMeetingsService = async (
 };
 
 export const getMeetingService = async (meetingId: string, userId: string) => {
-    const meeting = await prisma.meeting.findFirst({
-        where: {
-            id: meetingId,
-            createdById: userId,
-        },
-    });
+    const meeting = await meetingRepository.findOwnedMeeting(meetingId, userId);
 
     if (!meeting) {
         await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.read' });
@@ -162,44 +126,23 @@ export const updateMeetingService = async (
     meetingId: string,
     userId: string,
 ) => {
-    const existingMeeting = await prisma.meeting.findFirst({
-        where: {
-            id: meetingId,
-            createdById: userId,
-        },
-        select: {
-            id: true,
-        },
-    });
+    const existingMeeting = await meetingRepository.findOwnedMeetingId(meetingId, userId);
 
     if (!existingMeeting) {
         await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.update' });
         throw new NotFoundException('Meeting not found');
     }
 
-    const meeting = await prisma.meeting.update({
-        where: {
-            id: meetingId,
-        },
-        data: {
-            ...(body.title !== undefined && { title: body.title }),
-            ...(body.description !== undefined && { description: body.description }),
-        },
+    const meeting = await meetingRepository.updateMeetingDetails(meetingId, {
+        title: body.title,
+        description: body.description,
     });
 
     return meeting;
 };
 
 export const deleteMeetingService = async (meetingId: string, userId: string) => {
-    const existingMeeting = await prisma.meeting.findFirst({
-        where: {
-            id: meetingId,
-            createdById: userId,
-        },
-        select: {
-            id: true,
-        },
-    });
+    const existingMeeting = await meetingRepository.findOwnedMeetingId(meetingId, userId);
 
     if (!existingMeeting) {
         await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.delete' });
@@ -233,15 +176,7 @@ export const deleteMeetingService = async (meetingId: string, userId: string) =>
     }
 
     try {
-        const meeting = await prisma.meeting.delete({
-            where: {
-                id: existingMeeting.id,
-            },
-            select: {
-                id: true,
-                title: true,
-            },
-        });
+        const meeting = await meetingRepository.deleteMeeting(existingMeeting.id);
 
         return {
             ...meeting,
@@ -266,12 +201,7 @@ export const initiateMultipartUploadService = async (
     meetingId: string,
     userId: string,
 ) => {
-    const meeting = await prisma.meeting.findFirst({
-        where: {
-            id: meetingId,
-            createdById: userId,
-        },
-    });
+    const meeting = await meetingRepository.findOwnedMeeting(meetingId, userId);
 
     if (!meeting) {
         await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.upload_initiate' });
@@ -295,27 +225,14 @@ export const initiateMultipartUploadService = async (
     // A meeting can have at most one recording (Recording.meetingId is @unique),
     // so re-initiating an upload for a meeting that already has a recording row
     // must replace it rather than crash with a unique-constraint error.
-    await prisma.recording.upsert({
-        where: {
-            meetingId: meeting.id,
-        },
-        create: {
-            meetingId: meeting.id,
-            fileName: body.fileName,
-            fileKey: upload.fileKey,
-            fileUrl: `s3://${env.S3_BUCKET_NAME ?? 'meetings'}/${upload.fileKey}`,
-            mimeType: body.mimeType,
-            size: 0,
-            status: RecordingStatus.UPLOADING,
-        },
-        update: {
-            fileName: body.fileName,
-            fileKey: upload.fileKey,
-            fileUrl: `s3://${env.S3_BUCKET_NAME ?? 'meetings'}/${upload.fileKey}`,
-            mimeType: body.mimeType,
-            size: 0,
-            status: RecordingStatus.UPLOADING,
-        },
+    await recordingRepository.upsertUploadRecording({
+        meetingId: meeting.id,
+        fileName: body.fileName,
+        fileKey: upload.fileKey,
+        fileUrl: `s3://${env.S3_BUCKET_NAME ?? 'meetings'}/${upload.fileKey}`,
+        mimeType: body.mimeType,
+        size: 0,
+        status: RecordingStatus.UPLOADING,
     });
 
     return {
@@ -358,16 +275,7 @@ export const abortMultipartUploadService = async (
 
     // Only an in-progress upload becomes FAILED. Completed uploads are left
     // untouched because abort is idempotent and may target a stale upload id.
-    await prisma.recording.updateMany({
-        where: {
-            id: ownedRecording.id,
-            status: RecordingStatus.UPLOADING,
-        },
-        data: {
-            status: RecordingStatus.FAILED,
-            error: 'Upload aborted by meeting owner',
-        },
-    });
+    await recordingRepository.abortUploadingRecording(ownedRecording.id);
 
     return result;
 };
@@ -445,15 +353,9 @@ export const completeMultipartUploadService = async (
         );
     }
 
-    const recording = await prisma.recording.update({
-        where: {
-            id: ownedRecording.id,
-        },
-        data: {
-            mimeType: head.mimeType,
-            size: head.size,
-            status: RecordingStatus.UPLOADED,
-        },
+    const recording = await recordingRepository.completeUploadRecording(ownedRecording.id, {
+        mimeType: head.mimeType,
+        size: head.size,
     });
 
     const job = await getMediaExtractionQueue().add(
@@ -483,35 +385,7 @@ export const completeMultipartUploadService = async (
 };
 
 export const getMeetingStatusService = async (meetingId: string, userId: string) => {
-    const meeting = await prisma.meeting.findFirst({
-        where: {
-            id: meetingId,
-            createdById: userId,
-        },
-        select: {
-            status: true,
-            error: true,
-            recording: {
-                select: {
-                    status: true,
-                    error: true,
-                    processingStage: true,
-                    failureCode: true,
-                    attempt: true,
-                    maxAttempts: true,
-                    nextRetryAt: true,
-                    provider: true,
-                    requestId: true,
-                },
-            },
-            intelligence: {
-                select: {
-                    status: true,
-                    error: true,
-                },
-            },
-        },
-    });
+    const meeting = await meetingRepository.findMeetingStatus(meetingId, userId);
 
     if (!meeting) {
         await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.status_read' });
@@ -565,16 +439,7 @@ export const updateMeetingTypeService = async (
 ) => {
     await getMeetingService(meetingId, userId);
 
-    const meeting = await prisma.meeting.update({
-        where: { id: meetingId },
-        data: { type: body.type as MeetingType },
-        select: {
-            id: true,
-            title: true,
-            type: true,
-            status: true,
-        },
-    });
+    const meeting = await meetingRepository.updateMeetingType(meetingId, body.type as MeetingType);
 
     const attemptId = randomUUID();
     const job = await getMaintenanceQueue().add(

@@ -1,4 +1,5 @@
-import { prisma, type MeetingType } from '@repo/db';
+import { type MeetingType } from '@repo/db';
+import { meetingRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 
 import { env } from '../config/app.config.js';
@@ -7,14 +8,8 @@ import { extractIntelligence } from './intelligence/extractor.js';
 import { verifyEvidence } from './intelligence/evidence.js';
 import { mergeIntelligence } from './intelligence/merger.js';
 import { persistIntelligence } from './intelligence/persist.js';
-import {
-    businessPrompt,
-    businessPromptVersion,
-} from './intelligence/prompts/business/v1.js';
-import {
-    genericPrompt,
-    genericPromptVersion,
-} from './intelligence/prompts/generic/v1.js';
+import { businessPrompt, businessPromptVersion } from './intelligence/prompts/business/v1.js';
+import { genericPrompt, genericPromptVersion } from './intelligence/prompts/generic/v1.js';
 import type { IntelligencePipeline } from './intelligence/router.js';
 import type { CommonIntelligence } from './intelligence/schemas/common.js';
 import { businessIntelligenceSchema } from './intelligence/schemas/business.js';
@@ -54,9 +49,7 @@ const forcedPipeline = (meetingType: MeetingType): IntelligencePipeline =>
               promptVersion: genericPromptVersion,
           };
 
-const normalizeLanguage = (
-    language: string | null,
-): MeetingClassification['language'] => {
+const normalizeLanguage = (language: string | null): MeetingClassification['language'] => {
     if (language === 'hi' || language === 'mr' || language === 'other') {
         return language;
     }
@@ -70,20 +63,8 @@ const normalizeLanguage = (
  * deferred, so only BUSINESS uses the business schema; every other type uses
  * the generic schema while the persisted meeting type keeps the override.
  */
-export const rebuildMeetingType = async (
-    meetingId: string,
-    meetingType: MeetingType,
-) => {
-    const meeting = await prisma.meeting.findUnique({
-        where: { id: meetingId },
-        select: {
-            transcript: { select: { content: true } },
-            recording: { select: { id: true } },
-            intelligence: {
-                select: { goal: true, language: true, confidence: true },
-            },
-        },
-    });
+export const rebuildMeetingType = async (meetingId: string, meetingType: MeetingType) => {
+    const meeting = await meetingRepository.findMeetingForRebuild(meetingId);
 
     if (!meeting) {
         throw new Error(`Meeting ${meetingId} not found`);
@@ -92,9 +73,7 @@ export const rebuildMeetingType = async (
     const transcript = meeting.transcript?.content;
 
     if (!transcript?.trim()) {
-        throw new Error(
-            `Meeting ${meetingId} has no stored transcript to rebuild from.`,
-        );
+        throw new Error(`Meeting ${meetingId} has no stored transcript to rebuild from.`);
     }
 
     const pipeline = forcedPipeline(meetingType);
@@ -175,10 +154,7 @@ export const rebuildMeetingType = async (
             await markFailed(meeting.recording.id, meetingId, error);
         }
 
-        logger.error(
-            { meetingId, meetingType, err: error },
-            'Meeting type rebuild failed',
-        );
+        logger.error({ meetingId, meetingType, err: error }, 'Meeting type rebuild failed');
 
         throw error;
     }

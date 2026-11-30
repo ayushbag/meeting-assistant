@@ -1,4 +1,10 @@
-import { ChatRole, IntelligenceStatus, MeetingStatus, Prisma, prisma } from '@repo/db';
+import { ChatRole, IntelligenceStatus, MeetingStatus, Prisma } from '@repo/db';
+import {
+    chatMessageRepository,
+    meetingIntelligenceRepository,
+    meetingRepository,
+    transcriptRepository,
+} from '@repo/db/repositories';
 import {
     generateRagAnswer,
     retrieveDocuments,
@@ -17,13 +23,7 @@ const CHARS_PER_TOKEN = 4;
 const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
 
 const findOwnedMeeting = async (meetingId: string, userId: string) => {
-    const meeting = await prisma.meeting.findFirst({
-        where: {
-            id: meetingId,
-            createdById: userId,
-        },
-        select: { id: true, status: true },
-    });
+    const meeting = await meetingRepository.findOwnedMeetingForChat(meetingId, userId);
 
     if (!meeting) {
         await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.chat' });
@@ -34,12 +34,7 @@ const findOwnedMeeting = async (meetingId: string, userId: string) => {
 };
 
 const loadRecentTurns = async (meetingId: string): Promise<RagConversationTurn[]> => {
-    const messages = await prisma.chatMessage.findMany({
-        where: { meetingId },
-        orderBy: { createdAt: 'desc' },
-        take: HISTORY_TURN_LIMIT,
-        select: { role: true, message: true },
-    });
+    const messages = await chatMessageRepository.findRecentChatTurns(meetingId, HISTORY_TURN_LIMIT);
 
     const selected: typeof messages = [];
     let usedTokens = 0;
@@ -64,17 +59,7 @@ const loadRecentTurns = async (meetingId: string): Promise<RagConversationTurn[]
 export const getChatMessagesService = async (meetingId: string, userId: string) => {
     await findOwnedMeeting(meetingId, userId);
 
-    return prisma.chatMessage.findMany({
-        where: { meetingId },
-        orderBy: { createdAt: 'asc' },
-        select: {
-            id: true,
-            role: true,
-            message: true,
-            citations: true,
-            createdAt: true,
-        },
-    });
+    return chatMessageRepository.findChatHistory(meetingId);
 };
 
 export const askMeetingQuestionService = async (
@@ -96,14 +81,8 @@ export const askMeetingQuestionService = async (
     }
 
     const [transcript, intelligence] = await Promise.all([
-        prisma.transcript.findUnique({
-            where: { meetingId: meeting.id },
-            select: { content: true },
-        }),
-        prisma.meetingIntelligence.findUnique({
-            where: { meetingId: meeting.id },
-            select: { status: true },
-        }),
+        transcriptRepository.findTranscriptContent(meeting.id),
+        meetingIntelligenceRepository.findIntelligenceStatus(meeting.id),
     ]);
 
     if (!isUsableTranscript(transcript?.content)) {
@@ -123,25 +102,12 @@ export const askMeetingQuestionService = async (
         history,
     });
 
-    const [userMessage, assistantMessage] = await prisma.$transaction([
-        prisma.chatMessage.create({
-            data: {
-                meetingId: meeting.id,
-                role: ChatRole.USER,
-                message: question,
-            },
-            select: { id: true },
-        }),
-        prisma.chatMessage.create({
-            data: {
-                meetingId: meeting.id,
-                role: ChatRole.ASSISTANT,
-                message: answer.answer,
-                citations: answer.citations as unknown as Prisma.InputJsonValue,
-            },
-            select: { id: true },
-        }),
-    ]);
+    const [userMessage, assistantMessage] = await chatMessageRepository.createChatTurnPair({
+        meetingId: meeting.id,
+        question,
+        answer: answer.answer,
+        citations: answer.citations as unknown as Prisma.InputJsonValue,
+    });
 
     return { userMessage, assistantMessage, answer };
 };

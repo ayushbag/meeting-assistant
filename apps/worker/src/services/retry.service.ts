@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { prisma, type MeetingIntelligence } from '@repo/db';
+import { type MeetingIntelligence } from '@repo/db';
+import { meetingRepository, transcriptRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 import { chunkTranscript, qdrantClient, qdrantConfig } from '@repo/rag';
 import {
@@ -106,15 +107,7 @@ const checkIndex = async (
  * extraction deliberately deletes it as a transient asset.
  */
 export const decideRetry = async (meetingId: string): Promise<RetryDecision> => {
-    const meeting = await prisma.meeting.findUnique({
-        where: { id: meetingId },
-        include: {
-            recording: true,
-            transcript: true,
-            intelligence: true,
-            summary: true,
-        },
-    });
+    const meeting = await meetingRepository.findMeetingForRetry(meetingId);
 
     if (!meeting) {
         throw new Error(`Meeting ${meetingId} not found`);
@@ -256,10 +249,7 @@ const regenerateSummary = async (meetingId: string, recordingId: string) => {
     try {
         await markSummarizing(recordingId, meetingId);
 
-        const transcript = await prisma.transcript.findUnique({
-            where: { meetingId },
-            select: { content: true },
-        });
+        const transcript = await transcriptRepository.findTranscriptContent(meetingId);
 
         const content = transcript?.content;
         if (!isUsableTranscript(content)) {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { prisma } from '@repo/db';
+import { meetingRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 
 type AuditDetailValue = string | number | boolean | null | undefined;
@@ -41,10 +41,7 @@ export const auditDeniedMeetingAccess = async ({
     action: string;
 }): Promise<void> => {
     try {
-        const meeting = await prisma.meeting.findUnique({
-            where: { id: meetingId },
-            select: { createdById: true },
-        });
+        const meeting = await meetingRepository.findMeetingOwner(meetingId);
 
         if (!meeting || meeting.createdById === userId) return;
 

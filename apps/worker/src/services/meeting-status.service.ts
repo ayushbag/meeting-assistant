@@ -1,10 +1,8 @@
-import { MeetingStatus, prisma, RecordingStatus } from '@repo/db';
+import { MeetingStatus, RecordingStatus } from '@repo/db';
+import { meetingRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 
-import {
-    updateRecordingStatus,
-    type RecordingStatusDiagnostics,
-} from './recording.service.js';
+import { updateRecordingStatus, type RecordingStatusDiagnostics } from './recording.service.js';
 
 const errorMessage = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
@@ -24,10 +22,7 @@ const setMeetingStatus = async (
     status: MeetingStatus,
     error: string | null = null,
 ) => {
-    await prisma.meeting.update({
-        where: { id: meetingId },
-        data: { status, error },
-    });
+    await meetingRepository.updateMeetingStatus(meetingId, status, error);
 };
 
 /** Media extraction started: both models leave the upload state. */
