@@ -49,7 +49,10 @@ export const authRateLimiter = rateLimit({
     keyGenerator: (req) => `${req.ip ?? 'unknown'}:${normalizeEmail(req.body?.email)}`,
 });
 
-/** Limits expensive authenticated actions by user rather than by shared IP. */
+/**
+ * Limits authenticated meeting routes by user rather than by shared IP. The
+ * limit leaves room for multipart uploads and status polling in one minute.
+ */
 export const expensiveRateLimiter = rateLimit({
     ...sharedOptions,
     windowMs: env.EXPENSIVE_RATE_LIMIT_WINDOW_MS,

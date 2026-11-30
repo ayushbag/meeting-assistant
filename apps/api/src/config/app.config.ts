@@ -35,7 +35,7 @@ const envSchema = z.object({
         .int()
         .positive()
         .default(60 * 1000),
-    EXPENSIVE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+    EXPENSIVE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
 
     // OAuth
     GOOGLE_CLIENT_ID: z.string().optional(),
