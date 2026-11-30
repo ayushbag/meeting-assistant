@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { Job } from 'bullmq';
+import { InvalidMediaError, validateMediaFile } from '@repo/media';
 import { JOB_NAMES, type AIProcessingJob, type MediaExtractionJob } from '@repo/queue';
 import { logger } from '@repo/logger';
-import { deleteRecording } from '@repo/storage';
+import { deleteRecording, tagRecording } from '@repo/storage';
 
 import { env } from '../config/app.config.js';
 import { getStorageClient } from '../config/storage.config.js';
@@ -17,8 +18,9 @@ import {
 } from '../services/meeting-status.service.js';
 import { classifyAiError, getAiBackoffDelay } from '../services/ai-error.service.js';
 import { assertMeetingDurationWithinLimit } from '../services/audio-guardrails.js';
+import { incrementMetric } from '../services/metrics.service.js';
 import { downloadToTemp } from '../services/storage.service.js';
-import { cleanupTempFiles, getMediaMetadata } from '../services/media.service.js';
+import { cleanupTempFiles } from '../services/media.service.js';
 import {
     extractAudio,
     updateRecordingAudio,
@@ -35,6 +37,33 @@ import {
  * The same processor body can run as a Lambda at scale — see
  * learning/architecture-decisions.md §7 (deploy-day swap, no rewrite).
  */
+const tagInvalidSource = async ({
+    recordingId,
+    fileKey,
+    correlationId,
+}: {
+    recordingId: string;
+    fileKey: string;
+    correlationId?: string;
+}) => {
+    try {
+        await tagRecording({
+            client: getStorageClient(),
+            bucket: env.S3_BUCKET_NAME,
+            fileKey,
+            tags: {
+                'meetinglens-status': 'invalid',
+                'meetinglens-recording-id': recordingId,
+            },
+        });
+    } catch (error) {
+        logger.warn(
+            { err: error, recordingId, fileKey, requestId: correlationId },
+            'Failed to tag invalid source object',
+        );
+    }
+};
+
 export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) => {
     logger.info(
         {
@@ -55,7 +84,12 @@ export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) =>
 
         localPath = await downloadToTemp(recording.id, recording.fileName, recording.fileKey);
 
-        const metadata = await getMediaMetadata(localPath);
+        const metadata = await validateMediaFile(localPath, {
+            maxDurationSeconds: env.MAX_MEETING_DURATION_SECONDS,
+            maxBytes: env.MAX_UPLOAD_BYTES,
+            timeoutMs: env.MEDIA_VALIDATION_TIMEOUT_MS,
+            decodeSeconds: env.MEDIA_DECODE_SECONDS,
+        });
         assertMeetingDurationWithinLimit(metadata.duration);
 
         // Update duration and size in DB
@@ -129,6 +163,42 @@ export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) =>
         }
     } catch (error) {
         const maxAttempts = job.opts.attempts ?? 1;
+
+        // Invalid bytes are terminal: persist diagnostics, emit an alertable
+        // signal, and resolve the job so retries cannot be blocked by a failed
+        // BullMQ entry. A fresh upload creates a new recording and job.
+        if (error instanceof InvalidMediaError) {
+            await markFailed(recording.id, recording.meetingId, error, {
+                processingStage: 'media-validation',
+                failureCode: error.code,
+                attempt: job.attemptsMade,
+                maxAttempts,
+            });
+            await tagInvalidSource({
+                recordingId: recording.id,
+                fileKey: recording.fileKey,
+                correlationId: job.data.correlationId,
+            });
+
+            logger.error(
+                {
+                    event: 'media.invalid',
+                    audit: true,
+                    meetingId: recording.meetingId,
+                    recordingId: recording.id,
+                    reason: error.reason,
+                    requestId: job.data.requestId ?? job.data.correlationId,
+                },
+                'Invalid media rejected by worker',
+            );
+            incrementMetric('media.invalid', {
+                stage: 'audio-extraction',
+                reason: error.reason,
+                source: 'worker',
+            });
+            return;
+        }
+
         const canRetryAutomatically =
             classifyAiError(error) !== 'permanent' && job.attemptsMade < maxAttempts;
 

@@ -115,6 +115,15 @@ export type DeleteRecordingResult = {
     deleted: boolean;
 };
 
+export type TagRecordingInput = DownloadRecordingInput & {
+    tags: Record<string, string>;
+};
+
+export type TagRecordingResult = {
+    fileKey: string;
+    tagged: boolean;
+};
+
 export type DeleteObjectsForMeetingInput = {
     client: StorageClient;
     bucket: string;

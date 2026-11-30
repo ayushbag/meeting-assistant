@@ -19,6 +19,7 @@
         "@repo/ai": "workspace:*",
         "@repo/db": "workspace:*",
         "@repo/logger": "workspace:*",
+        "@repo/media": "workspace:*",
         "@repo/queue": "workspace:*",
         "@repo/rag": "workspace:*",
         "@repo/redis": "workspace:*",

@@ -209,7 +209,12 @@ export function MeetingDetailPage() {
                     ? getApiErrorMessage(statusQuery.error, 'Unable to load processing status.')
                     : null
                 }
-                onRetry={statusQuery.data?.meetingStatus === 'FAILED' ? handleRetry : undefined}
+                onRetry={
+                  statusQuery.data?.meetingStatus === 'FAILED' &&
+                  statusQuery.data.failureCode !== 'INVALID_MEDIA'
+                    ? handleRetry
+                    : undefined
+                }
                 isRetrying={isRetrying}
               />
             </CardContent>

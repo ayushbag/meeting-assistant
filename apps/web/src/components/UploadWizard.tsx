@@ -412,7 +412,10 @@ export function UploadWizard({
                   : null
               }
               onRetry={
-                statusQuery.data?.meetingStatus === 'FAILED' ? handleRetryProcessing : undefined
+                statusQuery.data?.meetingStatus === 'FAILED' &&
+                statusQuery.data.failureCode !== 'INVALID_MEDIA'
+                  ? handleRetryProcessing
+                  : undefined
               }
               isRetrying={isRetryingProcessing}
             />
@@ -428,15 +431,22 @@ export function UploadWizard({
         ) : null}
 
         {phase === 'failed' ? (
-          <>
-            <Button onClick={handleResumeUpload}>
-              <RotateCcw className="size-4" aria-hidden="true" />
-              {hasResumableSession ? 'Resume upload' : 'Start upload again'}
+          statusQuery.data?.failureCode === 'INVALID_MEDIA' ? (
+            <Button onClick={handleReset}>
+              <FileUp className="size-4" aria-hidden="true" />
+              Choose a new recording
             </Button>
-            <Button variant="ghost" onClick={handleReset}>
-              Clear
-            </Button>
-          </>
+          ) : (
+            <>
+              <Button onClick={handleResumeUpload}>
+                <RotateCcw className="size-4" aria-hidden="true" />
+                {hasResumableSession ? 'Resume upload' : 'Start upload again'}
+              </Button>
+              <Button variant="ghost" onClick={handleReset}>
+                Clear
+              </Button>
+            </>
+          )
         ) : null}
 
         {isBusy ? (

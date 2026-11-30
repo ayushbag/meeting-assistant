@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { type MeetingIntelligence } from '@repo/db';
 import { meetingRepository, transcriptRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
+import { InvalidMediaError, validateMediaFile } from '@repo/media';
 import { chunkTranscript, qdrantClient, qdrantConfig } from '@repo/rag';
 import {
     AI_STAGES,
@@ -12,13 +13,16 @@ import {
     type AIStage,
     type MediaExtractionJob,
 } from '@repo/queue';
-import { headRecording } from '@repo/storage';
+import { headRecording, tagRecording } from '@repo/storage';
 
 import { env } from '../config/app.config.js';
 import { getAIProcessingQueue } from '../config/queue.config.js';
 import { getRedisConnection } from '../config/redis.config.js';
 import { getStorageClient } from '../config/storage.config.js';
 import { markCompleted, markFailed, markSummarizing } from './meeting-status.service.js';
+import { incrementMetric } from './metrics.service.js';
+import { cleanupTempFiles } from './media.service.js';
+import { downloadToTemp } from './storage.service.js';
 import { buildRagDocuments, type MeetingIntelligencePayload } from './rag/document-builder.js';
 import { indexMeetingForRag } from './rag/indexing.service.js';
 import { runSummaryPipeline } from './summary/pipeline.js';
@@ -53,6 +57,68 @@ const objectExists = async (fileKey?: string | null): Promise<boolean> => {
     });
 
     return result.exists;
+};
+
+const sourceIsValid = async (
+    meetingId: string,
+    recording: { id: string; fileName: string; fileKey: string },
+): Promise<boolean> => {
+    const localPath = await downloadToTemp(recording.id, recording.fileName, recording.fileKey);
+
+    try {
+        await validateMediaFile(localPath, {
+            maxDurationSeconds: env.MAX_MEETING_DURATION_SECONDS,
+            maxBytes: env.MAX_UPLOAD_BYTES,
+            timeoutMs: env.MEDIA_VALIDATION_TIMEOUT_MS,
+            decodeSeconds: env.MEDIA_DECODE_SECONDS,
+        });
+        return true;
+    } catch (error) {
+        if (!(error instanceof InvalidMediaError)) throw error;
+
+        await markFailed(recording.id, meetingId, error, {
+            processingStage: 'media-validation',
+            failureCode: error.code,
+            attempt: null,
+            maxAttempts: null,
+        });
+
+        try {
+            await tagRecording({
+                client: getStorageClient(),
+                bucket: env.S3_BUCKET_NAME,
+                fileKey: recording.fileKey,
+                tags: {
+                    'meetinglens-status': 'invalid',
+                    'meetinglens-recording-id': recording.id,
+                },
+            });
+        } catch (tagError) {
+            logger.warn(
+                { err: tagError, recordingId: recording.id, fileKey: recording.fileKey },
+                'Failed to tag invalid retry source object',
+            );
+        }
+
+        logger.error(
+            {
+                event: 'media.invalid',
+                audit: true,
+                meetingId,
+                recordingId: recording.id,
+                reason: error.reason,
+            },
+            'Invalid media found during retry decision',
+        );
+        incrementMetric('media.invalid', {
+            stage: 'retry-decision',
+            reason: error.reason,
+            source: 'retry',
+        });
+        return false;
+    } finally {
+        await cleanupTempFiles(localPath);
+    }
 };
 
 type IndexCheck =
@@ -122,6 +188,14 @@ export const decideRetry = async (meetingId: string): Promise<RetryDecision> => 
         };
     }
 
+    if (recording.failureCode === 'INVALID_MEDIA') {
+        return {
+            action: RETRY_ACTIONS.REUPLOAD_REQUIRED,
+            recordingId: recording.id,
+            reason: 'Source recording is not valid, decodable media; a new upload is required.',
+        };
+    }
+
     const hasAudio = await objectExists(recording.audioFileKey);
 
     if (!hasAudio) {
@@ -132,6 +206,14 @@ export const decideRetry = async (meetingId: string): Promise<RetryDecision> => 
                 action: RETRY_ACTIONS.REUPLOAD_REQUIRED,
                 recordingId: recording.id,
                 reason: 'Source recording is missing from storage.',
+            };
+        }
+
+        if (!(await sourceIsValid(meetingId, recording))) {
+            return {
+                action: RETRY_ACTIONS.REUPLOAD_REQUIRED,
+                recordingId: recording.id,
+                reason: 'Source recording is not valid, decodable media; a new upload is required.',
             };
         }
 

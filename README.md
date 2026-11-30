@@ -1,273 +1,127 @@
 # MeetingLens
 
-> AI-powered meeting intelligence platform that transforms meeting recordings into searchable knowledge.
+MeetingLens is a web application that turns a meeting recording into a searchable transcript, structured summary, decision and action-item notes, and a chat interface grounded in that meeting.
 
-MeetingLens automatically processes meeting recordings, generates structured summaries, extracts action items and decisions, identifies speakers, and provides an AI chatbot to query any meeting.
+The current build supports business and generic meetings through the browser. Recordings are uploaded as audio or video, processed asynchronously, and made available with citations that link answers back to transcript sources.
 
-The project is being built as a **production-grade AI SaaS**, focusing on scalable architecture, clean code, background processing, and provider abstraction rather than a simple demo application.
+## Current scope
 
----
+- Web application only.
+- Business and generic meeting result views.
+- Email/password authentication with httpOnly cookies.
+- Free hosted AI providers only: Gemini is primary; Groq Whisper is an optional fallback.
+- No Chrome extension, teams/workspaces, billing, calendar/Zoom/Meet integrations, mobile apps, or analytics dashboards.
+- No local Whisper service, no GPU requirement, and no paid-provider fallback.
 
-# Vision
+## Features
 
-Meetings contain valuable information that is usually forgotten after they end.
+- Multipart upload of audio and video files, with a 500 MiB completed-object cap by default.
+- MP4 uploads are accepted when the file contains an audio stream.
+- Pre-queue media validation with `ffprobe` metadata checks and a bounded `ffmpeg` decode probe.
+- Invalid media fails terminally with `INVALID_MEDIA` diagnostics and requires a fresh upload.
+- Background processing through BullMQ workers.
+- Transcript, summary, and meeting-intelligence results.
+- Chat over a completed meeting with `[Source 1, Source 3]` citation chips.
+- Honest no-answer states: `Not in this meeting` and `No answer is available right now.`
+- Retry and job-status visibility for recoverable failures.
+- Email verification and password reset; when SMTP is not configured, development links are logged.
+- Request IDs, health endpoints, structured logs, Redis-backed rate limits, audit logs, and graceful shutdown.
+- Repository-based data access so API and worker services can be unit tested without Prisma.
 
-MeetingLens converts every meeting into an intelligent knowledge base by:
+Speaker labels are preserved when the transcription provider emits them. MeetingLens does not run a separate diarization model.
 
-- Recording meetings
-- Processing audio
-- Generating transcripts
-- Mapping speakers
-- Extracting action items
-- Extracting decisions
-- Generating summaries
-- Allowing users to chat with previous meetings
+## Architecture
 
----
+| Concern        | Implementation                                                                  |
+| -------------- | ------------------------------------------------------------------------------- |
+| Web            | React, Vite, TypeScript, Tailwind CSS, React Router, TanStack Query             |
+| UI             | Shared components in `packages/ui`                                              |
+| API            | Node.js, Express, TypeScript, Zod validation, cookie auth                       |
+| Database       | PostgreSQL via Prisma; queries live behind `@repo/db/repositories`              |
+| Queue          | BullMQ on Redis                                                                 |
+| Object storage | S3-compatible storage; MinIO for local development                              |
+| Vector search  | Qdrant                                                                          |
+| AI             | Gemini for transcription/summary/intelligence/embeddings; Groq Whisper fallback |
+| Tests          | Vitest unit, gated integration, and HTTP e2e suites                             |
+| CI             | GitHub Actions on every push and pull request                                   |
 
-# Features
+The API is mounted at `/api` by default. Health endpoints are at `/health/live` and `/health/ready`, outside the `/api` prefix.
 
-## Core Features
+## Runtime flow
 
-- User Authentication
-- Meeting Management
-- Meeting Recording
-- Background Processing
-- AI Generated Summaries
-- Action Items
-- Decision Extraction
-- Speaker Mapping
-- AI Chat
-- Semantic Search
-- Meeting Timeline
-- Upload Progress
-- Retry Failed Jobs
+1. The browser authenticates and uploads a file in parts.
+2. Multipart completion verifies object metadata, probes the media, decodes a short sample, and then enqueues media extraction.
+3. Invalid media is marked `FAILED` before enqueueing and cannot be retried into processing; a new upload is required.
+4. The worker rechecks the media, extracts audio with `ffmpeg`, and enqueues AI processing.
+5. Transcription failures short-circuit the pipeline. No summary, intelligence, embeddings, or chat indexing is produced without a usable transcript.
+6. Results are persisted, embeddings are indexed in Qdrant, and the meeting becomes available for chat.
+7. Provider quota exhaustion keeps the job retryable and surfaces a truthful waiting state.
 
----
+## Prerequisites
 
-## AI Features
+- Node.js 18 or newer.
+- pnpm 9.0.0.
+- Docker Compose for local Postgres, Redis, MinIO, and Qdrant.
+- `ffmpeg` and `ffprobe` on both the API and worker hosts.
+- A Gemini API key for processing jobs.
+- An optional Groq API key for transcription fallback.
 
-- Speech-to-Text
-- Speaker Diarization
-- Meeting Summaries
-- Action Item Extraction
-- Decision Detection
-- Retrieval Augmented Generation (RAG)
-- Contextual AI Chat
-- Embedding Search
+## Quick start
 
----
+```bash
+cp .env.example .env
+cp apps/api/.env.example apps/api/.env
+cp apps/worker/.env.example apps/worker/.env
+cp apps/web/.env.example apps/web/.env
+cp packages/db/.env.example packages/db/.env
+cp packages/storage/.env.example packages/storage/.env
 
-## Future Features
-
-- Google Calendar Integration
-- Outlook Integration
-- Zoom Integration
-- Google Meet Integration
-- Slack Notifications
-- Email Reports
-- Team Workspaces
-- Analytics Dashboard
-- Meeting Insights
-- Mobile Application
-
----
-
-# Tech Stack
-
-## Frontend
-
-- React
-- TypeScript
-- Vite
-- TailwindCSS
-- TanStack Query
-- React Router
-
----
-
-## Backend
-
-- Node.js
-- Express
-- TypeScript
-- Prisma ORM
-- PostgreSQL
-- BullMQ
-- Redis
-
----
-
-## AI
-
-- Google Gemini
-- OpenRouter
-- Faster Whisper
-- Pyannote
-- pgvector
-
-Provider architecture allows changing models without changing business logic.
-
----
-
-## Infrastructure
-
-- Turborepo
-- Docker
-- Docker Compose
-- GitHub Actions
-- S3 Compatible Storage
-
----
-
-# High Level Architecture
-
-```text
-Chrome Extension
-        │
-        ▼
-   Express API
-        │
-        ▼
-     BullMQ Queue
-        │
-        ▼
-   Background Workers
-        │
-        ▼
-AI Providers + Storage
-        │
-        ▼
- PostgreSQL + Object Storage
+docker compose up -d
+pnpm install --frozen-lockfile
+pnpm generate
+pnpm --filter @repo/db migrate:deploy
+pnpm dev
 ```
 
----
+Open:
 
-# Project Structure
+- Web: http://localhost:5173
+- API: http://localhost:3000/api
+- Liveness: http://localhost:3000/health/live
+- Readiness: http://localhost:3000/health/ready
+- MinIO console: http://localhost:9001
 
-```
-meetinglens/
+Create the `meetinglens` bucket in MinIO if it does not already exist, and add real provider keys to `apps/api/.env` and `apps/worker/.env`.
 
-apps/
-    api/
-    web/
-    workers/
-    extension/
+On Windows, use `pnpm.cmd` in place of `pnpm`.
 
-packages/
-    ai-sdk/
-    config/
-    db/
-    logger/
-    queue/
-    storage/
-    types/
-    utils/
+See [documentation/setup.md](documentation/setup.md) for details and [documentation/environment.md](documentation/environment.md) for every environment file.
 
-docker/
+## Verification
 
-docs/
-
-scripts/
+```bash
+pnpm check-types
+pnpm lint
+pnpm test
+pnpm build
 ```
 
----
+Integration and HTTP e2e suites are gated behind `RUN_INTEGRATION_TESTS=1` and `RUN_E2E_TESTS=1`; see [documentation/setup.md](documentation/setup.md).
 
-# Design Principles
+## Deployment and operations
 
-MeetingLens follows several engineering principles.
+Deployment is target-neutral: the repository does not assume VPS, AWS, or any other managed platform. See:
 
-- Domain-first architecture
-- Thin controllers
-- Service layer
-- Repository pattern
-- Provider pattern
-- Factory pattern
-- Event-driven processing
-- Background workers
-- Dependency inversion
-- Separation of concerns
+- [documentation/deployment.md](documentation/deployment.md)
+- [documentation/migrations-and-backups.md](documentation/migrations-and-backups.md)
+- [documentation/runbook.md](documentation/runbook.md)
+- [documentation/deployment-log.md](documentation/deployment-log.md)
+- [deploy/release.sh](deploy/release.sh)
 
----
+## Contributing
 
-# Development Philosophy
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The goal is **not** to build a tutorial project.
+## License
 
-The goal is to build software similar to what a startup would deploy in production.
-
-The architecture prioritizes:
-
-- Maintainability
-- Scalability
-- Testability
-- Clear ownership
-- Replaceable providers
-- Clean boundaries
-
----
-
-# Architecture Highlights
-
-- Monorepo using Turborepo
-- One Docker Compose for local development
-- Independent Dockerfile for every application
-- Shared infrastructure packages
-- Business logic separated into modules
-- Background workers using BullMQ
-- AI providers abstracted behind interfaces
-
----
-
-# Current Development Status
-
-The project is currently under active development.
-
-Development follows milestone-based architecture rather than feature-based implementation.
-
-Each milestone focuses on one responsibility before moving to the next.
-
----
-
-# Planned Milestones
-
-- Foundation
-- Infrastructure
-- Database
-- Authentication
-- Meeting Management
-- Upload Pipeline
-- Queue System
-- Workers
-- Audio Processing
-- Transcription
-- Speaker Mapping
-- AI Summaries
-- Embeddings
-- Chat
-- Chrome Extension
-- Production Hardening
-- Deployment
-
----
-
-# Why This Project
-
-MeetingLens is being built to demonstrate production-level software engineering concepts including:
-
-- Monorepo architecture
-- Dockerized development
-- Queue-based systems
-- Distributed workers
-- AI orchestration
-- Clean architecture
-- Provider abstraction
-- Scalable backend design
-
-rather than simply integrating an LLM API.
-
----
-
-# License
-
-MIT
+MIT. See [LICENSE](LICENSE).

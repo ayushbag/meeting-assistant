@@ -16,6 +16,7 @@ const envSchema = z.object({
     GROQ_MAX_FILE_BYTES: z.coerce.number().int().positive().default(25 * 1024 * 1024),
 
     // Cost guardrails. Defaults stay below Gemini/Groq free daily audio budgets.
+    MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
     MAX_MEETING_DURATION_SECONDS: z.coerce.number().int().positive().default(18_000),
     MAX_TRANSCRIPTION_AUDIO_BYTES: z.coerce
         .number()
@@ -62,6 +63,10 @@ const envSchema = z.object({
     AI_CIRCUIT_COOLDOWN_MS: z.coerce.number().int().positive().default(60_000),
     AI_CIRCUIT_HALF_OPEN_PROBES: z.coerce.number().int().positive().default(2),
     AI_CIRCUIT_SUCCESS_THRESHOLD: z.coerce.number().int().positive().default(2),
+
+    // Bounds for the worker-side media recheck before audio extraction.
+    MEDIA_VALIDATION_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+    MEDIA_DECODE_SECONDS: z.coerce.number().int().positive().default(3),
 });
 
 export const env = envSchema.parse(process.env);

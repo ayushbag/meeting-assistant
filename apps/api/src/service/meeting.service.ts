@@ -11,12 +11,19 @@ import {
     updateMeetingSchema,
     updateMeetingTypeSchema,
 } from '../validation/meeting.validation.js';
-import { MeetingType, Prisma, RecordingStatus } from '@repo/db';
+import { MeetingStatus, MeetingType, Prisma, RecordingStatus } from '@repo/db';
 import { meetingRepository, recordingRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
+import { InvalidMediaError, validateMediaFile } from '@repo/media';
 import { deleteMeetingDocuments } from '@repo/rag';
 import { auditDeniedMeetingAccess } from '../utils/audit.js';
-import { BadRequestException, InternalServerError, NotFoundException } from '../utils/app-error.js';
+import {
+    BadRequestException,
+    InternalServerError,
+    NotFoundException,
+    UnprocessableEntityException,
+} from '../utils/app-error.js';
+import { ErrorCodeEnum } from '../enums/error-code.enum.js';
 import {
     abortMultipartUpload,
     completeMultipartUpload,
@@ -27,7 +34,9 @@ import {
     listMultipartUploadParts,
     isValidFileExtension,
     isValidMimeType,
+    tagRecording,
 } from '@repo/storage';
+import { downloadRecordingToTemp } from '../utils/temp-media.js';
 import { getStorageClient } from '../config/storage.config.js';
 import { env } from '../config/app.config.js';
 import { getMaintenanceQueue, getMediaExtractionQueue } from '../config/queue.config.js';
@@ -50,6 +59,70 @@ const findOwnedRecordingForUpload = async (fileKey: string, meetingId: string, u
     }
 
     return recording;
+};
+
+/** Terminal invalid media: record diagnostics, tag the object, and never enqueue. */
+const markInvalidMediaUpload = async ({
+    recordingId,
+    meetingId,
+    fileKey,
+    error,
+    correlationId,
+}: {
+    recordingId: string;
+    meetingId: string;
+    fileKey: string;
+    error: InvalidMediaError;
+    correlationId?: string;
+}) => {
+    const message = `Invalid media: ${error.message}`;
+
+    await recordingRepository.updateRecordingStatus(
+        recordingId,
+        RecordingStatus.FAILED,
+        message,
+        {
+            processingStage: 'upload-validation',
+            failureCode: error.code,
+            attempt: null,
+            maxAttempts: null,
+            nextRetryAt: null,
+            provider: null,
+            requestId: correlationId ?? null,
+        },
+    );
+    await meetingRepository.updateMeetingStatus(meetingId, MeetingStatus.FAILED, message);
+
+    try {
+        await tagRecording({
+            client: getStorageClient(),
+            bucket: env.S3_BUCKET_NAME,
+            fileKey,
+            tags: {
+                'meetinglens-status': 'invalid',
+                'meetinglens-recording-id': recordingId,
+            },
+        });
+    } catch (tagError) {
+        logger.warn(
+            { err: tagError, recordingId, fileKey, requestId: correlationId },
+            'Failed to tag invalid media object',
+        );
+    }
+
+    logger.error(
+        {
+            event: 'media.invalid',
+            audit: true,
+            meetingId,
+            recordingId,
+            fileKey,
+            reason: error.reason,
+            requestId: correlationId,
+            correlationId,
+        },
+        'Invalid media rejected before processing',
+    );
 };
 
 export const createMeetingService = async (
@@ -353,6 +426,34 @@ export const completeMultipartUploadService = async (
         );
     }
 
+    const temporaryMedia = await downloadRecordingToTemp(ownedRecording.fileKey);
+
+    try {
+        await validateMediaFile(temporaryMedia.filePath, {
+            maxDurationSeconds: env.MAX_MEETING_DURATION_SECONDS,
+            maxBytes: env.MAX_UPLOAD_BYTES,
+            timeoutMs: env.MEDIA_VALIDATION_TIMEOUT_MS,
+            decodeSeconds: env.MEDIA_DECODE_SECONDS,
+        });
+    } catch (error) {
+        if (error instanceof InvalidMediaError) {
+            await markInvalidMediaUpload({
+                recordingId: ownedRecording.id,
+                meetingId,
+                fileKey: ownedRecording.fileKey,
+                error,
+                correlationId,
+            });
+            throw new UnprocessableEntityException(
+                `Invalid media: ${error.message}`,
+                ErrorCodeEnum.MEDIA_INVALID,
+            );
+        }
+        throw error;
+    } finally {
+        await temporaryMedia.cleanup();
+    }
+
     const recording = await recordingRepository.completeUploadRecording(ownedRecording.id, {
         mimeType: head.mimeType,
         size: head.size,
@@ -366,7 +467,7 @@ export const completeMultipartUploadService = async (
             requestId: correlationId,
         },
         {
-            jobId: recording.id,
+            jobId: `${recording.id}-extract-${randomUUID()}`,
         },
     );
 
@@ -415,7 +516,14 @@ export const retryMeetingService = async (
     userId: string,
     correlationId?: string,
 ) => {
-    await getMeetingService(meetingId, userId);
+    const status = await getMeetingStatusService(meetingId, userId);
+
+    if (status.failureCode === 'INVALID_MEDIA') {
+        throw new UnprocessableEntityException(
+            'This recording is not a valid, decodable media file. Upload a new recording to continue.',
+            ErrorCodeEnum.MEDIA_REUPLOAD_REQUIRED,
+        );
+    }
 
     const attemptId = randomUUID();
     const job = await getMaintenanceQueue().add(

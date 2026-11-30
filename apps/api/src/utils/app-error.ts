@@ -62,3 +62,13 @@ export class UnauthorizedException extends AppError {
         super(message, HTTPSTATUS.UNAUTHORIZED, errorCode || ErrorCodeEnum.ACCESS_UNAUTHORIZED);
     }
 }
+
+export class UnprocessableEntityException extends AppError {
+    constructor(message = 'Unprocessable Entity', errorCode?: ErrorCodeEnumType) {
+        super(
+            message,
+            HTTPSTATUS.UNPROCESSABLE_ENTITY,
+            errorCode || ErrorCodeEnum.VALIDATION_ERROR,
+        );
+    }
+}

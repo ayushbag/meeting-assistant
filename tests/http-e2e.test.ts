@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 
@@ -102,14 +103,14 @@ const silentWav = (): Buffer => {
     return buffer;
 };
 
-let createdMeetingId: string | null = null;
+const createdMeetings: Array<{ id: string; cookie: string }> = [];
 let authCookie = '';
 
 afterAll(async () => {
-    if (createdMeetingId && authCookie) {
-        await api(`/meetings/${createdMeetingId}`, {
+    for (const meeting of createdMeetings) {
+        await api(`/meetings/${meeting.id}`, {
             method: 'DELETE',
-            cookie: authCookie,
+            cookie: meeting.cookie,
         });
     }
 });
@@ -138,8 +139,9 @@ describe.skipIf(!enabled)('HTTP auth to chat journey', () => {
             expect(created.status).toBe(201);
 
             const createdMeeting = record(created.data['meeting']);
-            createdMeetingId = String(createdMeeting['id'] ?? '');
+            const createdMeetingId = String(createdMeeting['id'] ?? '');
             expect(createdMeetingId).not.toHaveLength(0);
+            createdMeetings.push({ id: createdMeetingId, cookie: authCookie });
 
             const fixturePath = process.env.E2E_MEDIA_PATH;
             const file = fixturePath ? await readFile(fixturePath) : silentWav();
@@ -263,5 +265,89 @@ describe.skipIf(!enabled)('HTTP auth to chat journey', () => {
             expect(chat.data['state']).toBeTruthy();
         },
         300_000,
+    );
+
+    test(
+        'rejects invalid media before enqueueing processing and requires re-upload on retry',
+        async () => {
+            const email = `e2e-invalid-${Date.now()}@example.com`;
+            const password = 'E2eTest123!';
+
+            const registered = await api('/auth/register', {
+                method: 'POST',
+                body: { name: 'E2E Invalid Media', email, password },
+            });
+            expect(registered.status).toBe(201);
+            const cookie = registered.cookie;
+
+            const created = await api('/meetings', {
+                method: 'POST',
+                body: { title: `E2E invalid media ${Date.now()}` },
+                cookie,
+            });
+            expect(created.status).toBe(201);
+            const meetingId = String(record(created.data['meeting'])['id'] ?? '');
+            expect(meetingId).not.toHaveLength(0);
+            createdMeetings.push({ id: meetingId, cookie });
+
+            const fileName = 'random-bytes.mp3';
+            const mimeType = 'audio/mpeg';
+            const file = randomBytes(64 * 1024);
+
+            const initiated = await api(`/meetings/${meetingId}/uploads/initiate`, {
+                method: 'POST',
+                body: { fileName, mimeType },
+                cookie,
+            });
+            expect(initiated.status).toBe(200);
+
+            const session = record(initiated.data['data']);
+            const uploadId = String(session['uploadId'] ?? '');
+            const fileKey = String(session['fileKey'] ?? '');
+            expect(uploadId).not.toHaveLength(0);
+            expect(fileKey).not.toHaveLength(0);
+
+            const partUrl = await api(`/meetings/${meetingId}/uploads/part-url`, {
+                method: 'POST',
+                body: { uploadId, fileKey, partNumber: 1 },
+                cookie,
+            });
+            expect(partUrl.status).toBe(200);
+
+            const url = String(record(partUrl.data['data'])['url'] ?? '');
+            expect(url).not.toHaveLength(0);
+
+            const uploaded = await fetch(url, {
+                method: 'PUT',
+                headers: { 'content-type': mimeType },
+                body: file,
+            });
+            expect(uploaded.ok).toBe(true);
+            const etag = uploaded.headers.get('etag');
+            expect(etag).toBeTruthy();
+
+            const completed = await api(`/meetings/${meetingId}/uploads/complete`, {
+                method: 'POST',
+                body: { uploadId, fileKey, parts: [{ partNumber: 1, etag: etag ?? '' }] },
+                cookie,
+            });
+            expect(completed.status).toBe(422);
+            expect(completed.data['errorCode']).toBe('MEDIA_INVALID');
+
+            const statusResponse = await api(`/meetings/${meetingId}/status`, { cookie });
+            expect(statusResponse.status).toBe(200);
+            const status = record(statusResponse.data['status']);
+            expect(status['meetingStatus']).toBe('FAILED');
+            expect(status['failureCode']).toBe('INVALID_MEDIA');
+            expect(status['error']).toBeTruthy();
+
+            const retry = await api(`/meetings/${meetingId}/retry`, {
+                method: 'POST',
+                cookie,
+            });
+            expect(retry.status).toBe(422);
+            expect(retry.data['errorCode']).toBe('MEDIA_REUPLOAD_REQUIRED');
+        },
+        120_000,
     );
 });

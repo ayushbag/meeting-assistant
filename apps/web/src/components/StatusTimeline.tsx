@@ -34,6 +34,7 @@ type TimelineState = {
 
 const stageIndex = (key: StageKey): number => stages.findIndex((stage) => stage.key === key);
 const stageCodeMap: Record<string, StageKey> = {
+  INVALID_MEDIA: 'extract',
   MEDIA_EXTRACTION_FAILED: 'extract',
   TRANSCRIPTION_FAILED: 'transcribe',
   TRANSCRIPTION_EMPTY: 'transcribe',
@@ -41,6 +42,7 @@ const stageCodeMap: Record<string, StageKey> = {
 
 const stageNameMap: Record<string, StageKey> = {
   'audio-extraction': 'extract',
+  'media-validation': 'extract',
   transcription: 'transcribe',
   summary: 'summarize',
   intelligence: 'insights',
@@ -145,6 +147,7 @@ export function StatusTimeline({
     status?.recordingError ??
     status?.intelligenceError ??
     queryError;
+  const requiresReupload = status?.failureCode === 'INVALID_MEDIA';
 
   if (isLoading && !status) {
     return (
@@ -212,7 +215,13 @@ export function StatusTimeline({
           <p className="whitespace-pre-line text-sm text-destructive">
             {errorMessage ?? 'Processing failed without a reported error.'}
           </p>
-          {onRetry ? (
+          {requiresReupload ? (
+            <p className="text-sm text-foreground">
+              This file is not decodable media. Retry is unavailable. Choose a new recording to
+              continue.
+            </p>
+          ) : null}
+          {onRetry && !requiresReupload ? (
             <Button variant="outline" size="sm" onClick={onRetry} disabled={isRetrying}>
               {isRetrying ? 'Queueing retry...' : 'Retry processing'}
             </Button>

@@ -71,6 +71,10 @@ const envSchema = z.object({
 
     // Results and chat must not expose artifacts built from unusable transcripts.
     MIN_TRANSCRIPT_CHARS: z.coerce.number().int().nonnegative().default(20),
+
+    // Bounds for pre-queue media validation on the API host.
+    MEDIA_VALIDATION_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+    MEDIA_DECODE_SECONDS: z.coerce.number().int().positive().default(3),
 });
 
 export const env = envSchema.parse(process.env);
