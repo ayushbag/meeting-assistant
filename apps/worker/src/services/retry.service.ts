@@ -18,10 +18,7 @@ import { getAIProcessingQueue } from '../config/queue.config.js';
 import { getRedisConnection } from '../config/redis.config.js';
 import { getStorageClient } from '../config/storage.config.js';
 import { markCompleted, markFailed, markSummarizing } from './meeting-status.service.js';
-import {
-    buildRagDocuments,
-    type MeetingIntelligencePayload,
-} from './rag/document-builder.js';
+import { buildRagDocuments, type MeetingIntelligencePayload } from './rag/document-builder.js';
 import { indexMeetingForRag } from './rag/indexing.service.js';
 import { runSummaryPipeline } from './summary/pipeline.js';
 import { isUsableTranscript } from '../utils/transcript.js';
@@ -69,8 +66,7 @@ const checkIndex = async (
     const expected =
         buildRagDocuments(meetingId, {
             classification: { goal: intelligence.goal ?? undefined },
-            intelligence:
-                intelligence.payload as MeetingIntelligencePayload['intelligence'],
+            intelligence: intelligence.payload as MeetingIntelligencePayload['intelligence'],
         }).length + chunkTranscript(meetingId, transcript).length;
 
     try {
@@ -95,10 +91,7 @@ const checkIndex = async (
             reason: `RAG index is stale; expected ${expected} points but found ${result.count}.`,
         };
     } catch (error) {
-        logger.warn(
-            { err: error, meetingId },
-            'Could not inspect the RAG index',
-        );
+        logger.warn({ err: error, meetingId }, 'Could not inspect the RAG index');
 
         return {
             current: false,
@@ -187,11 +180,7 @@ export const decideRetry = async (meetingId: string): Promise<RetryDecision> => 
         };
     }
 
-    const indexCheck = await checkIndex(
-        meetingId,
-        transcript as string,
-        intelligence!,
-    );
+    const indexCheck = await checkIndex(meetingId, transcript as string, intelligence!);
 
     if (!indexCheck.current) {
         return {
@@ -211,6 +200,7 @@ export const decideRetry = async (meetingId: string): Promise<RetryDecision> => 
 const enqueueExtraction = async (
     recordingId: string,
     correlationId?: string,
+    requestId?: string,
 ): Promise<string | undefined> => {
     const attemptId = randomUUID();
     const queue = createMediaExtractionQueue({
@@ -229,6 +219,7 @@ const enqueueExtraction = async (
             recordingId,
             attemptId,
             correlationId: correlationId ?? attemptId,
+            requestId: requestId ?? correlationId ?? attemptId,
         } satisfies MediaExtractionJob,
         { jobId: `${recordingId}-extract-${attemptId}` },
     );
@@ -242,6 +233,7 @@ const enqueueAI = async (
     recordingId: string,
     fromStage: AIStage | undefined,
     correlationId?: string,
+    requestId?: string,
 ): Promise<string | undefined> => {
     const attemptId = randomUUID();
 
@@ -252,6 +244,7 @@ const enqueueAI = async (
             attemptId,
             fromStage,
             correlationId: correlationId ?? attemptId,
+            requestId: requestId ?? correlationId ?? attemptId,
         } satisfies AIProcessingJob,
         { jobId: `${recordingId}-ai-${attemptId}` },
     );
@@ -299,6 +292,7 @@ const reindexMeeting = async (meetingId: string, recordingId: string) => {
 export const retryMeetingProcessing = async (
     meetingId: string,
     correlationId?: string,
+    requestId?: string,
 ): Promise<RetryDecision> => {
     const decision = await decideRetry(meetingId);
 
@@ -306,6 +300,7 @@ export const retryMeetingProcessing = async (
         {
             meetingId,
             correlationId,
+            requestId: requestId ?? correlationId,
             action: decision.action,
             fromStage: decision.fromStage,
             reason: decision.reason,
@@ -315,11 +310,16 @@ export const retryMeetingProcessing = async (
 
     switch (decision.action) {
         case RETRY_ACTIONS.EXTRACT_AUDIO: {
-            const jobId = await enqueueExtraction(decision.recordingId!, correlationId);
+            const jobId = await enqueueExtraction(decision.recordingId!, correlationId, requestId);
             return { ...decision, jobId };
         }
         case RETRY_ACTIONS.PROCESS_AI: {
-            const jobId = await enqueueAI(decision.recordingId!, decision.fromStage, correlationId);
+            const jobId = await enqueueAI(
+                decision.recordingId!,
+                decision.fromStage,
+                correlationId,
+                requestId,
+            );
             return { ...decision, jobId };
         }
         case RETRY_ACTIONS.REGENERATE_SUMMARY: {

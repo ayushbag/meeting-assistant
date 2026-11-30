@@ -6,6 +6,8 @@ export interface MediaExtractionJob {
     attemptId?: string;
     /** Correlates this job with the originating HTTP request or retry chain. */
     correlationId?: string;
+    /** Original HTTP request ID, propagated from API logs into worker logs. */
+    requestId?: string;
 }
 
 export interface AIProcessingJob {
@@ -16,6 +18,8 @@ export interface AIProcessingJob {
     fromStage?: AIStage;
     /** Correlates this job with the originating HTTP request or retry chain. */
     correlationId?: string;
+    /** Original HTTP request ID, propagated from API logs into worker logs. */
+    requestId?: string;
 }
 
 export type MeetingTypeValue =
@@ -34,6 +38,8 @@ export interface RetryProcessingJob {
     attemptId?: string;
     /** Correlates this job with the originating HTTP request. */
     correlationId?: string;
+    /** Original HTTP request ID, propagated from API logs into worker logs. */
+    requestId?: string;
 }
 
 export interface RebuildMeetingTypeJob {
@@ -43,6 +49,8 @@ export interface RebuildMeetingTypeJob {
     attemptId?: string;
     /** Correlates this job with the originating HTTP request. */
     correlationId?: string;
+    /** Original HTTP request ID, propagated from API logs into worker logs. */
+    requestId?: string;
 }
 
 export type MaintenanceJob = RetryProcessingJob | RebuildMeetingTypeJob;

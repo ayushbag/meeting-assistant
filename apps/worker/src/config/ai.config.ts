@@ -140,6 +140,9 @@ export const ai: AI = {
             const fields = {
                 provider: event.provider,
                 routerEvent: event.kind,
+                requestId: event.requestId,
+                correlationId: event.correlationId,
+                meetingId: event.meetingId,
                 routerMessage: event.message,
                 waitMs: event.waitMs,
                 errorKind: event.error?.kind,

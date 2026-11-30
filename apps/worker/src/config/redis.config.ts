@@ -17,3 +17,10 @@ export const getRedisConnection = (): RedisConnection => {
     }
     return redisConnection;
 };
+
+export const closeRedisConnection = async (): Promise<void> => {
+    if (!redisConnection || redisConnection.status === 'end') return;
+
+    await redisConnection.quit();
+    redisConnection = undefined;
+};

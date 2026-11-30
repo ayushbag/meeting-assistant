@@ -43,3 +43,8 @@ export function ensureQdrantCollection(): Promise<void> {
 
     return collectionReady;
 }
+
+/** Verify Qdrant is reachable and the configured collection can be queried. */
+export async function checkQdrantHealth(): Promise<void> {
+    await qdrantClient.collectionExists(qdrantConfig.collection);
+}

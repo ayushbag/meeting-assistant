@@ -28,21 +28,14 @@ import {
 } from '@repo/storage';
 import { getStorageClient } from '../config/storage.config.js';
 import { env } from '../config/app.config.js';
-import {
-    getMaintenanceQueue,
-    getMediaExtractionQueue,
-} from '../config/queue.config.js';
+import { getMaintenanceQueue, getMediaExtractionQueue } from '../config/queue.config.js';
 import { JOB_NAMES } from '@repo/queue';
 
 /**
  * Resolves an upload file key only when it belongs to the caller and to the
  * meeting in the URL. Prevents signing or completing another user's upload.
  */
-const findOwnedRecordingForUpload = async (
-    fileKey: string,
-    meetingId: string,
-    userId: string,
-) => {
+const findOwnedRecordingForUpload = async (fileKey: string, meetingId: string, userId: string) => {
     const recording = await prisma.recording.findFirst({
         where: {
             fileKey,
@@ -326,11 +319,7 @@ export const getMultipartUploadPartUrlService = async (
     meetingId: string,
     userId: string,
 ) => {
-    const recording = await findOwnedRecordingForUpload(
-        body.fileKey,
-        meetingId,
-        userId,
-    );
+    const recording = await findOwnedRecordingForUpload(body.fileKey, meetingId, userId);
 
     const url = await getMultipartUploadPartUrl({
         client: getStorageClient(),
@@ -348,11 +337,7 @@ export const abortMultipartUploadService = async (
     meetingId: string,
     userId: string,
 ) => {
-    const ownedRecording = await findOwnedRecordingForUpload(
-        body.fileKey,
-        meetingId,
-        userId,
-    );
+    const ownedRecording = await findOwnedRecordingForUpload(body.fileKey, meetingId, userId);
 
     const result = await abortMultipartUpload({
         client: getStorageClient(),
@@ -382,11 +367,7 @@ export const listMultipartUploadPartsService = async (
     meetingId: string,
     userId: string,
 ) => {
-    const ownedRecording = await findOwnedRecordingForUpload(
-        query.fileKey,
-        meetingId,
-        userId,
-    );
+    const ownedRecording = await findOwnedRecordingForUpload(query.fileKey, meetingId, userId);
 
     return listMultipartUploadParts({
         client: getStorageClient(),
@@ -402,11 +383,7 @@ export const completeMultipartUploadService = async (
     userId: string,
     correlationId?: string,
 ) => {
-    const ownedRecording = await findOwnedRecordingForUpload(
-        body.fileKey,
-        meetingId,
-        userId,
-    );
+    const ownedRecording = await findOwnedRecordingForUpload(body.fileKey, meetingId, userId);
 
     // Completing is idempotent: if the client retries a complete that already
     // succeeded, MinIO rejects it with NoSuchUpload because the multipart
@@ -474,17 +451,23 @@ export const completeMultipartUploadService = async (
         {
             recordingId: recording.id,
             correlationId,
+            requestId: correlationId,
         },
         {
             jobId: recording.id,
         },
     );
 
-    console.log('Job added:', {
-        id: job.id,
-        name: job.name,
-        data: job.data,
-    });
+    logger.info(
+        {
+            requestId: correlationId,
+            correlationId,
+            recordingId: recording.id,
+            jobId: job.id,
+            jobName: job.name,
+        },
+        'Media extraction job added',
+    );
 
     return recording;
 };
@@ -539,7 +522,7 @@ export const getMeetingStatusService = async (meetingId: string, userId: string)
         nextRetryAt: meeting.recording?.nextRetryAt?.toISOString() ?? null,
         provider: meeting.recording?.provider ?? null,
         requestId: meeting.recording?.requestId ?? null,
-    }
+    };
 };
 
 export const retryMeetingService = async (
@@ -552,7 +535,7 @@ export const retryMeetingService = async (
     const attemptId = randomUUID();
     const job = await getMaintenanceQueue().add(
         JOB_NAMES.RETRY_PROCESSING,
-        { meetingId, attemptId, correlationId },
+        { meetingId, attemptId, correlationId, requestId: correlationId },
         { jobId: `${meetingId}-retry-${attemptId}` },
     );
 
@@ -585,7 +568,13 @@ export const updateMeetingTypeService = async (
     const attemptId = randomUUID();
     const job = await getMaintenanceQueue().add(
         JOB_NAMES.REBUILD_MEETING_TYPE,
-        { meetingId, meetingType: body.type, attemptId, correlationId },
+        {
+            meetingId,
+            meetingType: body.type,
+            attemptId,
+            correlationId,
+            requestId: correlationId,
+        },
         { jobId: `${meetingId}-type-${attemptId}` },
     );
 

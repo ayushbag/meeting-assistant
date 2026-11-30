@@ -1,3 +1,5 @@
+import { logger } from '@repo/logger';
+
 import { ai } from '../../config/ai.config.js';
 import type { IntelligencePipeline, IntelligenceResult } from './router.js';
 import { validateIntelligence } from './validation.js';
@@ -23,11 +25,14 @@ export const extractIntelligence = async (
         const validation = validateIntelligence(parsed, pipeline);
 
         if (validation.success) {
-            console.log('Validation successful');
+            logger.info({ attempt }, 'Intelligence validation succeeded');
             return validation.data;
         }
 
-        console.log('Validation failed:', validation.error.message);
+        logger.warn(
+            { attempt, validationError: validation.error.message },
+            'Intelligence validation failed',
+        );
 
         if (attempt === MAX_RETRIES) {
             throw new Error(

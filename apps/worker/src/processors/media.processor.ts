@@ -37,7 +37,11 @@ import {
  */
 export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) => {
     logger.info(
-        { recordingId: job.data.recordingId, correlationId: job.data.correlationId },
+        {
+            recordingId: job.data.recordingId,
+            correlationId: job.data.correlationId,
+            requestId: job.data.requestId ?? job.data.correlationId,
+        },
         'Extracting audio...',
     );
 
@@ -94,6 +98,7 @@ export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) =>
                     recordingId: recording.id,
                     attemptId,
                     correlationId: job.data.correlationId ?? attemptId,
+                    requestId: job.data.requestId ?? job.data.correlationId ?? attemptId,
                 } satisfies AIProcessingJob,
                 { jobId: `${recording.id}-${attemptId}` },
             );
@@ -133,7 +138,9 @@ export const processMediaExtractionJob = async (job: Job<MediaExtractionJob>) =>
                 failureCode: 'MEDIA_EXTRACTION_FAILED',
                 attempt: job.attemptsMade,
                 maxAttempts,
-                nextRetryAt: new Date(Date.now() + getAiBackoffDelay(job.attemptsMade, undefined, error as Error)),
+                nextRetryAt: new Date(
+                    Date.now() + getAiBackoffDelay(job.attemptsMade, undefined, error as Error),
+                ),
             });
         } else {
             await markFailed(recording.id, recording.meetingId, error, {

@@ -4,11 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { logger } from '@repo/logger';
 
 /** Attach a stable request ID to headers, logs, and downstream job data. */
-export const requestContext = (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-): void => {
+export const requestIdMiddleware = (req: Request, res: Response, next: NextFunction): void => {
     const requestId = req.header('x-request-id')?.trim() || randomUUID();
     req.requestId = requestId;
     res.setHeader('x-request-id', requestId);

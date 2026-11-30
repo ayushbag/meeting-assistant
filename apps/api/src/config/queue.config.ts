@@ -1,4 +1,4 @@
-import { createMaintenanceQueue, createMediaExtractionQueue } from '@repo/queue';
+import { closeQueues, createMaintenanceQueue, createMediaExtractionQueue } from '@repo/queue';
 import { getRedisConnection } from './redis.config.js';
 
 let mediaExtractionQueue: ReturnType<typeof createMediaExtractionQueue> | undefined;
@@ -49,4 +49,10 @@ export const getMaintenanceQueue = (): ReturnType<typeof createMaintenanceQueue>
         });
     }
     return maintenanceQueue;
+};
+
+export const closeApiQueues = async (): Promise<void> => {
+    await closeQueues([mediaExtractionQueue, maintenanceQueue]);
+    mediaExtractionQueue = undefined;
+    maintenanceQueue = undefined;
 };

@@ -1,4 +1,5 @@
 export * from './client.js';
+export * from './health.js';
 export * from './types.js';
 export * from './services/multipart.service.js';
 export * from './services/download.service.js';

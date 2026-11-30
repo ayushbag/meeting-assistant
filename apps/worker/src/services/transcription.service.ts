@@ -23,10 +23,10 @@ export interface TranscriptionResult {
 export interface TranscribeAudioOptions {
     meetingId?: string;
     correlationId?: string;
+    requestId?: string;
 }
 
-const estimatedAudioSeconds = (sizeBytes: number): number =>
-    Math.max(0, (sizeBytes - 44) / 32_000);
+const estimatedAudioSeconds = (sizeBytes: number): number => Math.max(0, (sizeBytes - 44) / 32_000);
 
 export const transcribeAudio = async (
     wavPath: string,
@@ -50,11 +50,7 @@ export const transcribeAudio = async (
         if (
             cached &&
             isUsableTranscript(cached.content) &&
-            isTranscriptCacheCurrent(
-                audioSha256,
-                cached,
-                getTranscriptionCacheVersions(),
-            )
+            isTranscriptCacheCurrent(audioSha256, cached, getTranscriptionCacheVersions())
         ) {
             logger.info(
                 {
@@ -85,6 +81,7 @@ export const transcribeAudio = async (
         metadata: {
             meetingId: options.meetingId,
             correlationId: options.correlationId,
+            requestId: options.requestId,
             audioSeconds: estimatedAudioSeconds(fileStat.size),
             audioSha256,
         },
@@ -102,6 +99,8 @@ export const transcribeAudio = async (
     logger.info(
         {
             meetingId: options.meetingId,
+            requestId: options.requestId,
+            correlationId: options.correlationId,
             provider: result.provider,
             model: result.model,
             cacheHit: result.cacheHit,

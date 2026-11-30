@@ -39,6 +39,9 @@ export interface SpeechRouterEvent {
     message: string;
     waitMs?: number;
     error?: AIProviderError;
+    meetingId?: string;
+    correlationId?: string;
+    requestId?: string;
 }
 
 export interface SpeechProviderRouterConfig {
@@ -88,7 +91,9 @@ const mergeChunkResponses = (
 ): TranscribeResponse => {
     const combined = chunks
         .map((chunk, index) => ({ chunk, response: responses[index] }))
-        .filter((entry): entry is { chunk: AudioChunk; response: TranscribeResponse } => Boolean(entry.response))
+        .filter((entry): entry is { chunk: AudioChunk; response: TranscribeResponse } =>
+            Boolean(entry.response),
+        )
         .sort((a, b) => a.chunk.startOffsetSeconds - b.chunk.startOffsetSeconds);
 
     const text = combined
@@ -120,19 +125,29 @@ const mergeChunkResponses = (
 export const createSpeechProviderRouter = (
     config: SpeechProviderRouterConfig,
 ): SpeechToTextProvider => {
-    const emit = (event: SpeechRouterEvent): void => config.onEvent?.(event);
+    const emit = (event: SpeechRouterEvent, request?: TranscribeRequest): void => {
+        config.onEvent?.({
+            meetingId: request?.metadata?.meetingId,
+            correlationId: request?.metadata?.correlationId,
+            requestId: request?.metadata?.requestId,
+            ...event,
+        });
+    };
 
     const attempt = async (
         entry: SpeechProviderEntry,
         request: TranscribeRequest,
         audioSeconds: number,
     ): Promise<ProviderAttempt> => {
-        emit({
-            provider: entry.name,
-            kind: 'attempt',
-            message: 'Attempting transcription',
-            waitMs: 0,
-        });
+        emit(
+            {
+                provider: entry.name,
+                kind: 'attempt',
+                message: 'Attempting transcription',
+                waitMs: 0,
+            },
+            request,
+        );
 
         if (config.gate) {
             const decision = await config.gate.acquire(entry.name, audioSeconds);
@@ -143,13 +158,16 @@ export const createSpeechProviderRouter = (
                     message: `Provider skipped: ${decision.reason}`,
                     retryAfterMs: decision.waitMs,
                 });
-                emit({
-                    provider: entry.name,
-                    kind: 'skipped',
-                    message: error.message,
-                    waitMs: decision.waitMs,
-                    error,
-                });
+                emit(
+                    {
+                        provider: entry.name,
+                        kind: 'skipped',
+                        message: error.message,
+                        waitMs: decision.waitMs,
+                        error,
+                    },
+                    request,
+                );
                 return { kind: 'retryable', error };
             }
             if (decision.waitMs > 0) await sleep(decision.waitMs);
@@ -158,11 +176,14 @@ export const createSpeechProviderRouter = (
         try {
             const response = await entry.provider.transcribe(request);
             await config.gate?.recordSuccess(entry.name);
-            emit({
-                provider: entry.name,
-                kind: 'success',
-                message: 'Transcription succeeded',
-            });
+            emit(
+                {
+                    provider: entry.name,
+                    kind: 'success',
+                    message: 'Transcription succeeded',
+                },
+                request,
+            );
             return {
                 kind: 'success',
                 response: {
@@ -175,12 +196,15 @@ export const createSpeechProviderRouter = (
         } catch (error) {
             const normalized = toAIProviderError(error, entry.name);
             await config.gate?.recordFailure(entry.name, normalized);
-            emit({
-                provider: entry.name,
-                kind: 'failure',
-                message: normalized.message,
-                error: normalized,
-            });
+            emit(
+                {
+                    provider: entry.name,
+                    kind: 'failure',
+                    message: normalized.message,
+                    error: normalized,
+                },
+                request,
+            );
             return { kind: 'retryable', error: normalized };
         }
     };
@@ -194,11 +218,14 @@ export const createSpeechProviderRouter = (
 
             for (const [index, entry] of config.providers.entries()) {
                 if (index > 0) {
-                    emit({
-                        provider: entry.name,
-                        kind: 'fallback',
-                        message: 'Falling back to next provider',
-                    });
+                    emit(
+                        {
+                            provider: entry.name,
+                            kind: 'fallback',
+                            message: 'Falling back to next provider',
+                        },
+                        request,
+                    );
                 }
 
                 const maxBytes = entry.config.maxFileBytes ?? 0;
@@ -218,7 +245,10 @@ export const createSpeechProviderRouter = (
                         kind: 'permanent',
                         message: `Audio file is ${fileSize} bytes, above the ${maxBytes}-byte provider limit, and no chunker is configured`,
                     });
-                    emit({ provider: entry.name, kind: 'skipped', message: error.message, error });
+                    emit(
+                        { provider: entry.name, kind: 'skipped', message: error.message, error },
+                        request,
+                    );
                     throw error;
                 }
 
@@ -227,19 +257,20 @@ export const createSpeechProviderRouter = (
                     const results = await mapWithConcurrency(
                         chunks,
                         config.chunkConcurrency ?? 2,
-                        async (chunk) => attempt(
-                            entry,
-                            {
-                                audioPath: chunk.audioPath,
-                                mimeType: chunk.mimeType,
-                                metadata: {
-                                    ...request.metadata,
-                                    audioSeconds: chunk.audioSeconds,
-                                    promptSuffix: `This is a chunk beginning at [${formatPromptTimestamp(chunk.startOffsetSeconds)}]. Continue timestamps from that offset.`,
+                        async (chunk) =>
+                            attempt(
+                                entry,
+                                {
+                                    audioPath: chunk.audioPath,
+                                    mimeType: chunk.mimeType,
+                                    metadata: {
+                                        ...request.metadata,
+                                        audioSeconds: chunk.audioSeconds,
+                                        promptSuffix: `This is a chunk beginning at [${formatPromptTimestamp(chunk.startOffsetSeconds)}]. Continue timestamps from that offset.`,
+                                    },
                                 },
-                            },
-                            chunk.audioSeconds,
-                        ),
+                                chunk.audioSeconds,
+                            ),
                     );
 
                     const failure = results.find(

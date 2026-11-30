@@ -1,17 +1,30 @@
-import { Worker } from 'bullmq';
-import { prisma } from '@repo/db';
+import { Queue, Worker } from 'bullmq';
+import { closeQueues, QUEUE_NAMES } from '@repo/queue';
+import { disconnectPrisma } from '@repo/db';
 import { logger } from '@repo/logger';
 import {
     getAIWorker,
     getMaintenanceWorker,
     getMediaExtractionWorker,
 } from './config/worker.config.js';
-import { getRedisConnection } from './config/redis.config.js';
-import { startMetricsReporter } from './services/metrics.service.js';
+import { closeRedisConnection, getRedisConnection } from './config/redis.config.js';
+import {
+    incrementMetric,
+    startMetricsReporter,
+    startQueueMetricsReporter,
+} from './services/metrics.service.js';
 
-const jobCorrelation = (job: { data: unknown }): string | undefined => {
-    const data = job.data as { attemptId?: string; correlationId?: string } | null;
-    return data?.correlationId ?? data?.attemptId;
+const jobTrace = (job: { data: unknown }): { correlationId?: string; requestId?: string } => {
+    const data = job.data as {
+        attemptId?: string;
+        correlationId?: string;
+        requestId?: string;
+    } | null;
+
+    return {
+        correlationId: data?.correlationId ?? data?.attemptId,
+        requestId: data?.requestId ?? data?.correlationId ?? data?.attemptId,
+    };
 };
 
 const registerWorkerEvents = (worker: Worker, label: string) => {
@@ -24,7 +37,7 @@ const registerWorkerEvents = (worker: Worker, label: string) => {
             {
                 queue: label,
                 jobId: job.id,
-                correlationId: jobCorrelation(job),
+                ...jobTrace(job),
                 attempt: job.attemptsMade,
             },
             'Processing job',
@@ -32,28 +45,34 @@ const registerWorkerEvents = (worker: Worker, label: string) => {
     });
 
     worker.on('completed', (job) => {
+        const durationMs = Date.now() - job.timestamp;
+
+        incrementMetric('job_completed', { queue: label });
         logger.info(
             {
+                metric: 'job_duration_ms',
                 queue: label,
                 jobId: job.id,
-                correlationId: jobCorrelation(job),
+                ...jobTrace(job),
                 attempt: job.attemptsMade,
-                durationMs: Date.now() - job.timestamp,
+                durationMs,
             },
             'Completed job',
         );
     });
 
     worker.on('stalled', (jobId) => {
+        incrementMetric('job_stalled', { queue: label });
         logger.warn({ queue: label, jobId }, 'Job stalled');
     });
 
     worker.on('failed', (job, err) => {
+        incrementMetric('job_failed', { queue: label });
         logger.error(
             {
                 queue: label,
                 jobId: job?.id,
-                correlationId: job ? jobCorrelation(job) : undefined,
+                ...(job ? jobTrace(job) : {}),
                 attempt: job?.attemptsMade,
                 err,
             },
@@ -78,23 +97,42 @@ registerWorkerEvents(aiWorker, 'ai-processing');
 const maintenanceWorker = getMaintenanceWorker();
 registerWorkerEvents(maintenanceWorker, 'meeting-maintenance');
 
+const metricQueues = Object.values(QUEUE_NAMES).map(
+    (name) => new Queue(name, { connection: getRedisConnection() }),
+);
 const stopMetricsReporter = startMetricsReporter();
+const stopQueueMetricsReporter = startQueueMetricsReporter(metricQueues);
 const workers = [mediaWorker, aiWorker, maintenanceWorker];
 let shuttingDown = false;
+
+const SHUTDOWN_TIMEOUT_MS = 120_000;
 
 const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info({ signal }, 'Shutting down workers');
 
+    // Jobs can outlive a normal deploy window; force-exit only as a last resort
+    // so a hung dependency cannot keep the process alive forever.
+    const forceExit = setTimeout(() => {
+        logger.error({ signal }, 'Worker shutdown timed out; forcing exit');
+        process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    forceExit.unref();
+
     try {
+        // Worker.close() stops taking new jobs and waits for active jobs to finish.
         await Promise.all(workers.map((worker) => worker.close()));
         stopMetricsReporter();
-        await prisma.$disconnect();
-        await getRedisConnection().quit();
+        stopQueueMetricsReporter();
+        await closeQueues(metricQueues);
+        await disconnectPrisma();
+        await closeRedisConnection();
+        clearTimeout(forceExit);
         logger.info('Worker shutdown complete');
         process.exit(0);
     } catch (error) {
+        clearTimeout(forceExit);
         logger.error({ err: error }, 'Worker shutdown failed');
         process.exit(1);
     }
@@ -102,6 +140,8 @@ const shutdown = async (signal: string): Promise<void> => {
 
 process.on('SIGTERM', (signal) => void shutdown(signal));
 process.on('SIGINT', (signal) => void shutdown(signal));
+// Windows sends SIGBREAK for Ctrl+Break because SIGTERM is not portable there.
+process.on('SIGBREAK', (signal) => void shutdown(signal));
 
 logger.info(
     { queues: workers.map((worker) => worker.name) },

@@ -45,9 +45,12 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
         {
             recordingId: job.data.recordingId,
             correlationId: job.data.correlationId ?? job.data.attemptId,
+            requestId: job.data.requestId ?? job.data.correlationId ?? job.data.attemptId,
             fromStage: job.data.fromStage ?? AI_STAGES.TRANSCRIPTION,
         },
-        fromIntelligence ? 'Resuming intelligence from stored transcript...' : 'Transcribing audio...',
+        fromIntelligence
+            ? 'Resuming intelligence from stored transcript...'
+            : 'Transcribing audio...',
     );
 
     const recording = await getRecordingById(job.data.recordingId);
@@ -69,7 +72,9 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
 
             const storedContent = stored?.content;
             if (!isUsableTranscript(storedContent)) {
-                throw new Error('Stored transcript is missing or unusable; cannot resume intelligence.');
+                throw new Error(
+                    'Stored transcript is missing or unusable; cannot resume intelligence.',
+                );
             }
 
             transcript = storedContent as string;
@@ -77,7 +82,9 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
             await startAIProcessing(recording.id, recording.meetingId);
 
             if (!recording.audioFileKey) {
-                throw new Error('Recording has no extracted audio; media-extraction job must run first.');
+                throw new Error(
+                    'Recording has no extracted audio; media-extraction job must run first.',
+                );
             }
 
             wavPath = await downloadToTemp(
@@ -90,6 +97,7 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
                 transcription = await transcribeAudio(wavPath, {
                     meetingId: recording.meetingId,
                     correlationId: job.data.correlationId ?? job.data.attemptId,
+                    requestId: job.data.requestId ?? job.data.correlationId ?? job.data.attemptId,
                 });
                 transcript = transcription.text;
             } catch (error) {
@@ -138,7 +146,9 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
                 failureCode: error.code,
                 attempt: job.attemptsMade,
                 maxAttempts,
-                nextRetryAt: new Date(Date.now() + getAiBackoffDelay(job.attemptsMade, undefined, error)),
+                nextRetryAt: new Date(
+                    Date.now() + getAiBackoffDelay(job.attemptsMade, undefined, error),
+                ),
                 provider: error.provider,
                 requestId: error.requestId,
             });

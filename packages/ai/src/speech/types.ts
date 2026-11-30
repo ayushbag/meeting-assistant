@@ -12,6 +12,7 @@ export interface SpeechToTextConfig {
 export interface TranscribeRequestMetadata {
     meetingId?: string;
     correlationId?: string;
+    requestId?: string;
     audioSeconds?: number;
     audioSha256?: string;
     promptSuffix?: string;

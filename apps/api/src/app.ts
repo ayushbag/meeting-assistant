@@ -1,19 +1,21 @@
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
+import { asyncHandler } from './middlewares/asyncHandler.middleware.js';
 import { errorHandler } from './middlewares/errorHandler.middleware.js';
 import { env } from './config/app.config.js';
 import authRoutes from './routes/auth.routes.js';
 import { meetingRoutes } from './routes/meeting.routes.js';
 import { authenticate } from './middlewares/auth.middleware.js';
-import { requestContext } from './middlewares/requestContext.middleware.js';
+import { requestIdMiddleware } from './middlewares/request-id.middleware.js';
+import { getReadiness } from './service/health.service.js';
 import { ErrorCodeEnum } from './enums/error-code.enum.js';
 
 export const app: Express = express();
 const BASE_PATH = env.BASE_PATH;
 
-// correlation ID and HTTP request metrics must wrap every route
-app.use(requestContext);
+// request ID and HTTP request metrics must wrap every route
+app.use(requestIdMiddleware);
 
 // parse incoming JSON and URL encoded payloads
 app.use(express.json());
@@ -37,22 +39,33 @@ app.set('json replacer', (_key: string, value: unknown) => {
     return typeof value === 'bigint' ? Number(value) : value;
 });
 
-// health endpoint
+// liveness: process is running; readiness: dependencies are reachable
 app.get('/health', (_req, res) => {
-    res.status(200).json({
-        message: 'healthy',
-    });
+    res.status(200).json({ status: 'live' });
 });
+
+app.get('/health/live', (_req, res) => {
+    res.status(200).json({ status: 'live' });
+});
+
+app.get(
+    '/health/ready',
+    asyncHandler(async (req, res) => {
+        const result = await getReadiness(req.requestId);
+        res.status(result.status === 'ready' ? 200 : 503).json(result);
+    }),
+);
 
 // API routes
 app.use(`${BASE_PATH}/auth`, authRoutes);
 app.use(`${BASE_PATH}/meetings`, authenticate, meetingRoutes);
 
 // unknown routes use the same JSON envelope as application errors
-app.use((_req, res) => {
+app.use((req, res) => {
     res.status(404).json({
         message: 'Resource not found',
         errorCode: ErrorCodeEnum.RESOURCE_NOT_FOUND,
+        requestId: req.requestId,
     });
 });
 
