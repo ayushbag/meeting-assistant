@@ -31,6 +31,16 @@ vi.mock('@repo/media', async () => {
     return { ...actual, validateMediaFile };
 });
 
+// Workspace packages resolve to their source entry, so mock that resolved path
+// as well. Otherwise the real ffprobe-dependent validator runs on hosts that
+// do not have ffmpeg/ffprobe installed.
+vi.mock('../packages/media/src/index.js', async () => {
+    const actual = await vi.importActual<typeof import('../packages/media/src/index.js')>(
+        '../packages/media/src/index.js',
+    );
+    return { ...actual, validateMediaFile };
+});
+
 vi.mock('../packages/storage/src/index.js', () => ({
     deleteRecording: vi.fn(),
     tagRecording,
@@ -112,6 +122,14 @@ describe('worker invalid media handling', () => {
 
     test('persists a terminal failure, emits a metric, and resolves without retrying', async () => {
         await expect(processMediaExtractionJob(job)).resolves.toBeUndefined();
+
+        expect(validateMediaFile).toHaveBeenCalledWith(
+            'C:\\temp\\source.mp3',
+            expect.objectContaining({
+                timeoutMs: expect.any(Number),
+                decodeSeconds: expect.any(Number),
+            }),
+        );
 
         expect(markFailed).toHaveBeenCalledWith(
             'recording-1',
