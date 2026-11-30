@@ -8,6 +8,7 @@ import {
 
 import { BadRequestException, NotFoundException } from '../utils/app-error.js';
 import { isUsableTranscript } from '../utils/transcript.js';
+import { auditDeniedMeetingAccess } from '../utils/audit.js';
 
 const HISTORY_TURN_LIMIT = 8;
 const HISTORY_TOKEN_BUDGET = 2000;
@@ -25,15 +26,14 @@ const findOwnedMeeting = async (meetingId: string, userId: string) => {
     });
 
     if (!meeting) {
+        await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.chat' });
         throw new NotFoundException('Meeting not found');
     }
 
     return meeting;
 };
 
-const loadRecentTurns = async (
-    meetingId: string,
-): Promise<RagConversationTurn[]> => {
+const loadRecentTurns = async (meetingId: string): Promise<RagConversationTurn[]> => {
     const messages = await prisma.chatMessage.findMany({
         where: { meetingId },
         orderBy: { createdAt: 'desc' },
@@ -56,18 +56,12 @@ const loadRecentTurns = async (
     }
 
     return selected.reverse().map((message) => ({
-        role:
-            message.role === ChatRole.USER
-                ? ('user' as const)
-                : ('assistant' as const),
+        role: message.role === ChatRole.USER ? ('user' as const) : ('assistant' as const),
         content: message.message,
     }));
 };
 
-export const getChatMessagesService = async (
-    meetingId: string,
-    userId: string,
-) => {
+export const getChatMessagesService = async (meetingId: string, userId: string) => {
     await findOwnedMeeting(meetingId, userId);
 
     return prisma.chatMessage.findMany({

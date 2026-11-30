@@ -14,6 +14,7 @@ import {
 import { MeetingType, Prisma, prisma, RecordingStatus } from '@repo/db';
 import { logger } from '@repo/logger';
 import { deleteMeetingDocuments } from '@repo/rag';
+import { auditDeniedMeetingAccess } from '../utils/audit.js';
 import { BadRequestException, InternalServerError, NotFoundException } from '../utils/app-error.js';
 import {
     abortMultipartUpload,
@@ -50,6 +51,11 @@ const findOwnedRecordingForUpload = async (fileKey: string, meetingId: string, u
     });
 
     if (!recording || recording.meetingId !== meetingId) {
+        await auditDeniedMeetingAccess({
+            meetingId,
+            userId,
+            action: 'meeting.upload_access',
+        });
         throw new NotFoundException('Recording not found');
     }
 
@@ -144,6 +150,7 @@ export const getMeetingService = async (meetingId: string, userId: string) => {
     });
 
     if (!meeting) {
+        await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.read' });
         throw new NotFoundException('Meeting not found');
     }
 
@@ -166,6 +173,7 @@ export const updateMeetingService = async (
     });
 
     if (!existingMeeting) {
+        await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.update' });
         throw new NotFoundException('Meeting not found');
     }
 
@@ -194,6 +202,7 @@ export const deleteMeetingService = async (meetingId: string, userId: string) =>
     });
 
     if (!existingMeeting) {
+        await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.delete' });
         throw new NotFoundException('Meeting not found');
     }
 
@@ -265,6 +274,7 @@ export const initiateMultipartUploadService = async (
     });
 
     if (!meeting) {
+        await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.upload_initiate' });
         throw new NotFoundException('Meeting not found');
     }
 
@@ -504,6 +514,7 @@ export const getMeetingStatusService = async (meetingId: string, userId: string)
     });
 
     if (!meeting) {
+        await auditDeniedMeetingAccess({ meetingId, userId, action: 'meeting.status_read' });
         throw new NotFoundException('Meeting not found');
     }
 

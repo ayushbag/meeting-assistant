@@ -10,6 +10,32 @@ const envSchema = z.object({
     // Authentication — JWT
     JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
     JWT_REFRESH_SECRET: z.string().min(1, 'JWT_REFRESH_SECRET is required'),
+    // Falls back to JWT_SECRET when unset so existing deployments keep working.
+    JWT_EMAIL_SECRET: z.string().min(1).optional(),
+
+    // Email verification and password reset
+    EMAIL_FROM: z.string().min(1).default('no-reply@meetinglens.local'),
+    SMTP_HOST: z.string().optional(),
+    SMTP_PORT: z.coerce.number().int().positive().optional(),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    EMAIL_VERIFICATION_TTL_MINUTES: z.coerce.number().int().positive().default(1440),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
+
+    // Request hardening
+    JSON_BODY_LIMIT: z.string().default('1mb'),
+    AUTH_RATE_LIMIT_WINDOW_MS: z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(15 * 60 * 1000),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    EXPENSIVE_RATE_LIMIT_WINDOW_MS: z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(60 * 1000),
+    EXPENSIVE_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
 
     // OAuth
     GOOGLE_CLIENT_ID: z.string().optional(),
@@ -36,7 +62,11 @@ const envSchema = z.object({
     S3_FORCE_PATH_STYLE: z.string().default('true'),
 
     // Uploads are capped after completion using authoritative object metadata.
-    MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
+    MAX_UPLOAD_BYTES: z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(500 * 1024 * 1024),
     MAX_MEETING_DURATION_SECONDS: z.coerce.number().int().positive().default(18_000),
 
     // Results and chat must not expose artifacts built from unusable transcripts.

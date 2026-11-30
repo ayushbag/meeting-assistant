@@ -1,6 +1,7 @@
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
+import helmet from 'helmet';
 import { asyncHandler } from './middlewares/asyncHandler.middleware.js';
 import { errorHandler } from './middlewares/errorHandler.middleware.js';
 import { env } from './config/app.config.js';
@@ -14,12 +15,14 @@ import { ErrorCodeEnum } from './enums/error-code.enum.js';
 export const app: Express = express();
 const BASE_PATH = env.BASE_PATH;
 
+app.use(helmet());
+
 // request ID and HTTP request metrics must wrap every route
 app.use(requestIdMiddleware);
 
-// parse incoming JSON and URL encoded payloads
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// parse incoming JSON and URL encoded payloads with an explicit size cap
+app.use(express.json({ limit: env.JSON_BODY_LIMIT }));
+app.use(express.urlencoded({ extended: true, limit: env.JSON_BODY_LIMIT }));
 
 // parse cookies (needed for JWT auth middleware)
 app.use(cookieParser());

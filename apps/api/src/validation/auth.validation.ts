@@ -26,3 +26,22 @@ export const loginSchema = z.object({
     email: emailSchema,
     password: passwordSchema,
 });
+
+const securityTokenSchema = z
+    .string()
+    .trim()
+    .min(20, 'Token is required')
+    .max(4096, 'Token is too long');
+
+export const verifyEmailSchema = z.object({
+    token: securityTokenSchema,
+});
+
+export const requestPasswordResetSchema = z.object({
+    email: emailSchema,
+});
+
+export const resetPasswordSchema = z.object({
+    token: securityTokenSchema,
+    password: passwordSchema,
+});

@@ -10,6 +10,9 @@ for (const envFile of ['apps/api/.env', 'apps/worker/.env']) {
 
 const defaults: Record<string, string> = {
     DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+    JWT_SECRET: 'test-jwt-secret',
+    JWT_REFRESH_SECRET: 'test-refresh-jwt-secret',
+    FRONTEND_ORIGIN: 'http://localhost:5173',
     REDIS_URL: 'redis://localhost:6379',
     S3_ENDPOINT: 'http://localhost:9000',
     S3_REGION: 'us-east-1',

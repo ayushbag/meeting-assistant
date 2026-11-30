@@ -1,7 +1,13 @@
 import type { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/asyncHandler.middleware.js';
 import { HTTPSTATUS } from '../config/http.config.js';
-import { registerSchema, loginSchema } from '../validation/auth.validation.js';
+import {
+    registerSchema,
+    loginSchema,
+    verifyEmailSchema,
+    requestPasswordResetSchema,
+    resetPasswordSchema,
+} from '../validation/auth.validation.js';
 import {
     registerUserService,
     loginUserService,
@@ -9,6 +15,9 @@ import {
     googleLoginService,
     refreshTokenService,
     logoutUserService,
+    verifyEmailService,
+    requestPasswordResetService,
+    resetPasswordService,
 } from '../service/auth.service.js';
 import { setAuthCookies, clearAuthCookies } from '../utils/jwt.js';
 import { BadRequestException, UnauthorizedException } from '../utils/app-error.js';
@@ -141,13 +150,54 @@ export const refreshTokenController = asyncHandler(async (req: Request, res: Res
         throw new UnauthorizedException('Refresh token is required');
     }
 
-    const { refreshToken: rotatedRefreshToken, ...payload } = await refreshTokenService(
-        refreshToken,
-    );
+    const { refreshToken: rotatedRefreshToken, ...payload } =
+        await refreshTokenService(refreshToken);
 
     setAuthCookies(res, payload, rotatedRefreshToken);
 
     return res.status(200).json({
-        message: "Access token refreshed successfully"
-    })
-})
+        message: 'Access token refreshed successfully',
+    });
+});
+
+/**
+ * POST /auth/verify-email
+ * Confirm a signed email-verification token.
+ */
+export const verifyEmailController = asyncHandler(async (req: Request, res: Response) => {
+    const { token } = verifyEmailSchema.parse(req.body);
+    const result = await verifyEmailService(token);
+
+    return res.status(HTTPSTATUS.OK).json({
+        message: 'Email verified successfully',
+        ...result,
+    });
+});
+
+/**
+ * POST /auth/forgot-password
+ * Request a password reset. The response is intentionally generic.
+ */
+export const requestPasswordResetController = asyncHandler(async (req: Request, res: Response) => {
+    const { email } = requestPasswordResetSchema.parse(req.body);
+    const result = await requestPasswordResetService(email);
+
+    return res.status(HTTPSTATUS.OK).json({
+        message: 'If the account exists, a password reset link has been sent.',
+        ...result,
+    });
+});
+
+/**
+ * POST /auth/reset-password
+ * Set a new password after verifying a signed reset token.
+ */
+export const resetPasswordController = asyncHandler(async (req: Request, res: Response) => {
+    const { token, password } = resetPasswordSchema.parse(req.body);
+    const result = await resetPasswordService(token, password);
+
+    return res.status(HTTPSTATUS.OK).json({
+        message: 'Password reset successfully',
+        ...result,
+    });
+});

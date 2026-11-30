@@ -18,8 +18,11 @@ import {
     updateMeetingController,
     updateMeetingTypeController,
 } from '../controller/meeting.controller.js';
+import { expensiveRateLimiter } from '../middlewares/rate-limit.middleware.js';
 
 export const meetingRoutes: Router = Router();
+
+meetingRoutes.use(expensiveRateLimiter);
 
 meetingRoutes.post('/', createMeetingController);
 meetingRoutes.get('/', getMeetingsController);

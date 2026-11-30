@@ -17,6 +17,7 @@ export const ErrorCodeEnum = {
 
     // System Errors
     INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+    RATE_LIMIT_EXCEEDED: 'RATE_LIMIT_EXCEEDED',
 } as const;
 
 export type ErrorCodeEnumType = keyof typeof ErrorCodeEnum;
