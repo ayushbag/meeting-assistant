@@ -44,7 +44,9 @@ export const getTranscriptResultService = async (meetingId: string, userId: stri
         );
     }
 
-    return transcript;
+    const segments = await transcriptRepository.findTranscriptSegments(meetingId);
+
+    return { ...transcript, segments };
 };
 
 export const getSummaryResultService = async (meetingId: string, userId: string) => {

@@ -1,5 +1,5 @@
 import { type MeetingType } from '@repo/db';
-import { meetingRepository } from '@repo/db/repositories';
+import { meetingRepository, transcriptRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 
 import { env } from '../config/app.config.js';
@@ -87,6 +87,7 @@ export const rebuildMeetingType = async (meetingId: string, meetingType: Meeting
             await updateIntelligenceStatus(meetingId, 'EXTRACTING');
 
             const segments = segmentTranscript(transcript);
+            const timeSegments = await transcriptRepository.findTranscriptSegments(meetingId);
             const results = [];
 
             for (const segment of segments) {
@@ -101,7 +102,7 @@ export const rebuildMeetingType = async (meetingId: string, meetingType: Meeting
             await updateIntelligenceStatus(meetingId, 'MERGING');
 
             const merged = await mergeIntelligence(results, pipeline);
-            const verified = verifyEvidence(merged, segments);
+            const verified = verifyEvidence(merged, segments, timeSegments);
 
             await persistIntelligence({
                 meetingId,

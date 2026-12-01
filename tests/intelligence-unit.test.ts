@@ -93,6 +93,57 @@ test('verifyEvidence clears sourceSegment for unmatched quotes', () => {
     expect(evidence?.sourceSegment).toBeUndefined();
 });
 
+test('verifyEvidence attaches a verified transcript time anchor', () => {
+    const intelligence = {
+        ...emptyIntelligence(),
+        outcomes: [
+            {
+                summary: 'Release approved',
+                evidence: { quote: 'Ship it', sourceSegment: 9, verified: true },
+            },
+        ],
+    } as unknown as CommonIntelligence;
+
+    const verified = verifyEvidence(
+        intelligence,
+        [{ index: 1, text: 'Ship it' }],
+        [
+            {
+                id: 'segment-1',
+                ordinal: 0,
+                startMs: 5000,
+                endMs: 9000,
+                text: 'Ship it',
+                speakerLabel: 'Speaker 1',
+            },
+        ],
+    );
+
+    const evidence = (
+        verified.outcomes as Array<{
+            evidence?: {
+                verified?: boolean;
+                sourceSegment?: number;
+                segmentId?: string;
+                segmentOrdinal?: number;
+                startMs?: number;
+                endMs?: number;
+                speakerLabel?: string;
+            };
+        }>
+    )[0]?.evidence;
+
+    expect(evidence).toMatchObject({
+        verified: true,
+        sourceSegment: 1,
+        segmentId: 'segment-1',
+        segmentOrdinal: 0,
+        startMs: 5000,
+        endMs: 9000,
+        speakerLabel: 'Speaker 1',
+    });
+});
+
 test('dedupeIntelligence keeps the verified copy of duplicate action items', () => {
     const base = emptyIntelligence();
     const results = [

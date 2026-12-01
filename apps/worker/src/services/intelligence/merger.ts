@@ -100,7 +100,9 @@ Rules:
 11. When action items or decisions duplicate each other, keep one copy.
 12. Prefer the duplicate whose evidence is marked verified.
 13. Return only information supported by the extracted segment intelligence.
-14. Output must match the provided schema.
+14. segmentId, segmentOrdinal, startMs, endMs, and speakerLabel MUST be copied
+    exactly when present on evidence and NEVER invented.
+15. Output must match the provided schema.
 
 Extracted segment intelligence:
 

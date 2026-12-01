@@ -7,9 +7,10 @@ import { buildRagDocuments, type MeetingIntelligencePayload } from './document-b
 import { isUsableTranscript } from '../../utils/transcript.js';
 
 export const indexMeetingForRag = async (meetingId: string): Promise<void> => {
-    const [transcript, intelligence] = await Promise.all([
+    const [transcript, intelligence, segments] = await Promise.all([
         transcriptRepository.findTranscriptContent(meetingId),
         meetingIntelligenceRepository.findIntelligenceForIndexing(meetingId),
+        transcriptRepository.findTranscriptSegments(meetingId),
     ]);
 
     const transcriptContent = transcript?.content;
@@ -26,7 +27,7 @@ export const indexMeetingForRag = async (meetingId: string): Promise<void> => {
             classification: { goal: intelligence.goal ?? undefined },
             intelligence: intelligence.payload as MeetingIntelligencePayload['intelligence'],
         }),
-        ...chunkTranscript(meetingId, transcriptContent as string),
+        ...chunkTranscript(meetingId, transcriptContent as string, segments),
     ];
 
     await replaceMeetingDocuments(meetingId, documents);

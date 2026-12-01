@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 
+import type { TranscriptSegment as SpeechSegment } from '@repo/ai';
 import { transcriptRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 
@@ -8,6 +9,7 @@ import { ai, getTranscriptionCacheVersions } from '../config/ai.config.js';
 import { assertAudioSizeWithinLimit } from './audio-guardrails.js';
 import { isUsableTranscript } from '../utils/transcript.js';
 import { isTranscriptCacheCurrent } from './transcription/cache-key.js';
+import { fromStoredSegments, toStoredSegments } from './transcription/segments.js';
 
 export { isUsableTranscript };
 
@@ -17,6 +19,7 @@ export interface TranscriptionResult {
     model: string;
     promptVersion: string;
     audioSha256: string;
+    segments?: SpeechSegment[];
     cacheHit?: boolean;
 }
 
@@ -59,6 +62,7 @@ export const transcribeAudio = async (
                 model: cached.model ?? 'unknown',
                 promptVersion: cached.promptVersion ?? 'unknown',
                 audioSha256,
+                segments: fromStoredSegments(cached.segments),
                 cacheHit: true,
             };
         }
@@ -84,6 +88,7 @@ export const transcribeAudio = async (
         model: response.model ?? 'unknown',
         promptVersion: response.promptVersion ?? 'unknown',
         audioSha256,
+        segments: response.segments,
         cacheHit: false,
     };
 
@@ -96,6 +101,7 @@ export const transcribeAudio = async (
             model: result.model,
             cacheHit: result.cacheHit,
             transcriptLength: result.text.length,
+            segmentCount: result.segments?.length ?? 0,
         },
         'Audio transcribed successfully',
     );
@@ -108,6 +114,7 @@ export interface CreateTranscriptOptions {
     model?: string;
     promptVersion?: string;
     audioSha256?: string;
+    segments?: SpeechSegment[];
 }
 
 export const createTranscript = async (
@@ -122,6 +129,7 @@ export const createTranscript = async (
         model: options.model,
         promptVersion: options.promptVersion,
         audioSha256: options.audioSha256,
+        segments: toStoredSegments(options.segments),
     });
 
     logger.info(

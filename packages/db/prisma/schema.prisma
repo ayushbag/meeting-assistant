@@ -175,6 +175,8 @@ model Transcript {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  segments TranscriptSegment[]
+
   @@map("transcripts")
 }
 
@@ -207,8 +209,33 @@ model Participant {
 
   createdAt DateTime @default(now())
 
+  segments TranscriptSegment[]
+
+  @@unique([meetingId, speakerId])
   @@index([meetingId])
   @@map("participants")
+}
+
+model TranscriptSegment {
+  id String @id @default(cuid())
+
+  transcriptId String
+  transcript   Transcript @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+
+  participantId String?
+  participant   Participant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+
+  ordinal      Int
+  startMs      Int
+  endMs        Int
+  text         String @db.Text
+  speakerLabel String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([transcriptId, ordinal])
+  @@index([transcriptId, startMs])
+  @@map("transcript_segments")
 }
 
 model ChatMessage {

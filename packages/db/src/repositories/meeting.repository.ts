@@ -1,5 +1,6 @@
 import { prisma } from '../client.js';
-import type { MeetingStatus, MeetingType, Prisma } from '../index.js';
+import { MeetingStatus } from '../index.js';
+import type { MeetingType, Prisma } from '../index.js';
 
 export const createMeeting = (data: { title: string; description?: string; createdById: string }) =>
     prisma.meeting.create({
@@ -66,6 +67,16 @@ export const findOwnedMeetingForChat = (meetingId: string, userId: string) =>
             createdById: userId,
         },
         select: { id: true, status: true },
+    });
+
+/** Completed meetings owned by the user; the only safe scope for search. */
+export const findOwnedMeetingIdsForSearch = (userId: string) =>
+    prisma.meeting.findMany({
+        where: {
+            createdById: userId,
+            status: MeetingStatus.COMPLETED,
+        },
+        select: { id: true },
     });
 
 export const updateMeetingDetails = (

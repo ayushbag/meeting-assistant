@@ -7,6 +7,43 @@ export const qdrantClient = new QdrantClient({
 });
 
 let collectionReady: Promise<void> | null = null;
+let searchIndexesReady: Promise<void> | null = null;
+
+const PAYLOAD_INDEXES = [
+    { field: 'meetingId', schema: 'keyword' as const },
+    {
+        field: 'content',
+        schema: {
+            type: 'text' as const,
+            tokenizer: 'word' as const,
+            phrase_matching: true,
+        },
+    },
+];
+
+async function ensurePayloadIndexes(): Promise<void> {
+    for (const index of PAYLOAD_INDEXES) {
+        const info = await qdrantClient.getCollection(qdrantConfig.collection);
+        if (info.payload_schema[index.field]) continue;
+
+        try {
+            await qdrantClient.createPayloadIndex(qdrantConfig.collection, {
+                field_name: index.field,
+                field_schema: index.schema,
+                wait: true,
+            });
+        } catch (error) {
+            // Another worker may have created the index between the read and write.
+            const infoAfterRace = await qdrantClient
+                .getCollection(qdrantConfig.collection)
+                .catch(() => null);
+
+            if (!infoAfterRace?.payload_schema[index.field]) {
+                throw error;
+            }
+        }
+    }
+}
 
 async function createCollectionIfMissing(): Promise<void> {
     const exists = await qdrantClient.collectionExists(qdrantConfig.collection);
@@ -34,11 +71,25 @@ async function createCollectionIfMissing(): Promise<void> {
     }
 }
 
+/** Index setup is cached for the process so searches do not repeat metadata calls. */
+export function ensureQdrantSearchIndexes(): Promise<void> {
+    if (!searchIndexesReady) {
+        searchIndexesReady = ensurePayloadIndexes().catch((error) => {
+            searchIndexesReady = null;
+            throw error;
+        });
+    }
+
+    return searchIndexesReady;
+}
+
 export function ensureQdrantCollection(): Promise<void> {
     if (!collectionReady) {
-        collectionReady = createCollectionIfMissing().finally(() => {
-            collectionReady = null;
-        });
+        collectionReady = createCollectionIfMissing()
+            .then(ensureQdrantSearchIndexes)
+            .finally(() => {
+                collectionReady = null;
+            });
     }
 
     return collectionReady;

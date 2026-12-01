@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { GoogleGenAI } from '@google/genai';
 import { AIProviderError, toAIProviderError } from '../../errors.js';
 import { promptForRequest, SPEECH_PROMPT_VERSION } from '../prompt.js';
+import { parseTimestampedTranscript } from '../transcript-parser.js';
 import {
     SpeechToTextConfig,
     SpeechToTextProvider,
@@ -139,11 +140,18 @@ export const createGeminiSpeechProvider = (config: SpeechToTextConfig): SpeechTo
                         },
                     });
 
+                    const text = response.text ?? '';
+                    const segments = parseTimestampedTranscript(
+                        text,
+                        request.metadata?.audioSeconds,
+                    );
+
                     return {
-                        text: response.text ?? '',
+                        text,
                         provider: 'gemini',
                         model: config.model,
                         promptVersion: SPEECH_PROMPT_VERSION,
+                        segments: segments.length > 0 ? segments : undefined,
                     };
                 } finally {
                     // Deletion is best-effort: never mask the transcription error.

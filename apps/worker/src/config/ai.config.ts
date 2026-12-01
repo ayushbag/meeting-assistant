@@ -131,7 +131,6 @@ export const ai: AI = {
         providers: speechProviders,
         gate,
         chunker: createWorkerAudioChunker(),
-        chunkConcurrency: 2,
         onEvent(event) {
             incrementMetric(`ai_provider_${event.kind}`, {
                 provider: event.provider,

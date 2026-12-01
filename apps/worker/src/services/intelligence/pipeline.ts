@@ -1,3 +1,4 @@
+import { transcriptRepository } from '@repo/db/repositories';
 import { logger } from '@repo/logger';
 import { env } from '../../config/app.config.js';
 import { isUsableTranscript } from '../transcription.service.js';
@@ -79,6 +80,7 @@ export const runIntelligencePipeline = async (transcript: string, meetingId: str
         await updateIntelligenceStatus(meetingId, 'EXTRACTING');
 
         const segments = segmentTranscript(transcript);
+        const timeSegments = await transcriptRepository.findTranscriptSegments(meetingId);
 
         logger.info({ meetingId, segmentCount: segments.length }, 'Transcript segmented');
 
@@ -105,7 +107,7 @@ export const runIntelligencePipeline = async (transcript: string, meetingId: str
         logger.info({ meetingId }, 'Intelligence merged');
 
         // Verify evidence
-        const verifiedIntelligence = verifyEvidence(intelligence, segments);
+        const verifiedIntelligence = verifyEvidence(intelligence, segments, timeSegments);
 
         logger.info({ meetingId }, 'Evidence verified');
 

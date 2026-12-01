@@ -100,7 +100,7 @@ test('all providers down produces a typed retryable chain error', async () => {
 test('chunk responses merge with correct timestamp offsets', async () => {
     const first = createFakeSpeechProvider({
         text: 'first chunk',
-        segments: [{ start: 0.5, end: 1.5, text: 'first' }],
+        segments: [{ start: 0.5, end: 1.5, text: 'first', speaker: 'Speaker 1' }],
     });
     let cleaned = false;
 
@@ -129,7 +129,6 @@ test('chunk responses merge with correct timestamp offsets', async () => {
     const router = createSpeechProviderRouter({
         providers: [entry('gemini', first.provider, 1)],
         chunker,
-        chunkConcurrency: 1,
     });
 
     const response = await router.transcribe(request());
@@ -137,6 +136,11 @@ test('chunk responses merge with correct timestamp offsets', async () => {
     assert.equal(response.text, 'first chunk\nfirst chunk');
     assert.equal(response.segments?.length, 2);
     assert.equal(response.segments?.[1]?.start, 60.5);
+    assert.equal(response.segments?.[1]?.speaker, 'Speaker 2');
+    assert.match(
+        first.calls.requests[1]?.metadata?.promptSuffix ?? '',
+        /Continue speaker labels from Speaker 2/,
+    );
     assert.equal(first.calls.count, 2);
     assert.equal(cleaned, true);
 });

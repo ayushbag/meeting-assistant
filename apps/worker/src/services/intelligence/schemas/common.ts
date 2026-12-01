@@ -4,6 +4,11 @@ export const evidenceSchema = z.object({
     sourceSegment: z.number().int().nonnegative().optional(),
     quote: z.string().min(1),
     verified: z.boolean().optional(),
+    segmentId: z.string().optional(),
+    segmentOrdinal: z.number().int().nonnegative().optional(),
+    startMs: z.number().int().nonnegative().optional(),
+    endMs: z.number().int().nonnegative().optional(),
+    speakerLabel: z.string().optional(),
 });
 
 export const participantSchema = z.object({

@@ -3,6 +3,11 @@ import type { RagDocument, RagSourceType } from '@repo/rag';
 interface Evidence {
     sourceSegment?: number;
     quote?: string;
+    segmentId?: string;
+    segmentOrdinal?: number;
+    startMs?: number;
+    endMs?: number;
+    speakerLabel?: string;
 }
 
 interface ImportantMoment {
@@ -125,6 +130,13 @@ function evidenceMetadata(evidence?: Evidence): Record<string, unknown> {
     return {
         sourceSegment: evidence.sourceSegment,
         quote: evidence.quote,
+        ...(evidence.segmentId ? { segmentId: evidence.segmentId } : {}),
+        ...(evidence.segmentOrdinal !== undefined
+            ? { segmentOrdinal: evidence.segmentOrdinal }
+            : {}),
+        ...(evidence.startMs !== undefined ? { startMs: evidence.startMs } : {}),
+        ...(evidence.endMs !== undefined ? { endMs: evidence.endMs } : {}),
+        ...(evidence.speakerLabel ? { speakerLabel: evidence.speakerLabel } : {}),
     };
 }
 

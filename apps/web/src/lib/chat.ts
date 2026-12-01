@@ -1,24 +1,10 @@
 import { apiFetch } from '@/lib/api';
 
-export type ChatRole = 'USER' | 'ASSISTANT';
+import type { ChatCitation } from './citation-links';
 
-export type ChatCitation = {
-  documentId: string;
-  sourceType:
-    | 'goal'
-    | 'key_topic'
-    | 'important_moment'
-    | 'outcome'
-    | 'action_item'
-    | 'decision'
-    | 'discussion_point'
-    | 'risk'
-    | 'open_question'
-    | 'meeting_detail'
-    | 'transcript';
-  meetingId: string;
-  quote: string;
-};
+export type { ChatCitation, CitationSourceType } from './citation-links';
+
+export type ChatRole = 'USER' | 'ASSISTANT';
 
 export type ChatMessage = {
   id: string;

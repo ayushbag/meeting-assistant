@@ -4,6 +4,7 @@ import { AIProviderError, toAIProviderError } from '../errors.js';
 import { type ProviderGate } from '../resilience/provider-gate.js';
 import { sleep } from '../resilience/types.js';
 import { formatPromptTimestamp, SPEECH_PROMPT_VERSION } from './prompt.js';
+import { nextSpeakerIndexAfter, speakerNumber } from './transcript-parser.js';
 import {
     SpeechToTextConfig,
     SpeechToTextProvider,
@@ -48,7 +49,6 @@ export interface SpeechProviderRouterConfig {
     providers: SpeechProviderEntry[];
     gate?: ProviderGate;
     chunker?: AudioChunker;
-    chunkConcurrency?: number;
     onEvent?: (event: SpeechRouterEvent) => void;
 }
 
@@ -59,30 +59,6 @@ type ProviderAttempt =
 const estimatedAudioSeconds = (sizeBytes: number, mimeType: string): number => {
     if (!mimeType.includes('wav')) return 0;
     return Math.max(0, (sizeBytes - 44) / 32_000);
-};
-
-const mapWithConcurrency = async <T, R>(
-    items: T[],
-    limit: number,
-    handler: (item: T, index: number) => Promise<R>,
-): Promise<R[]> => {
-    const results = new Array<R>(items.length);
-    let next = 0;
-
-    const worker = async (): Promise<void> => {
-        for (;;) {
-            const index = next;
-            next += 1;
-            if (index >= items.length) return;
-            const item = items[index];
-            if (item === undefined) continue;
-            results[index] = await handler(item, index);
-        }
-    };
-
-    const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker);
-    await Promise.all(workers);
-    return results;
 };
 
 const mergeChunkResponses = (
@@ -102,13 +78,45 @@ const mergeChunkResponses = (
         .join('\n');
 
     const segments: TranscriptSegment[] = [];
+    let nextSpeakerIndex = 1;
+
     for (const { chunk, response } of combined) {
+        // Labels restart inside each independent provider call, so remap them
+        // against the global numbering before storing participants.
+        const speakerMap = new Map<string, string>();
+
         for (const segment of response.segments ?? []) {
             const start = segment.start + chunk.startOffsetSeconds;
             const end = segment.end + chunk.startOffsetSeconds;
             const previous = segments[segments.length - 1];
             if (previous && start < previous.end - 0.5) continue;
-            segments.push({ start, end, text: segment.text });
+
+            let speaker: string | undefined;
+            if (segment.speaker) {
+                const localIndex = speakerNumber(segment.speaker);
+                const localKey = localIndex === null ? segment.speaker : `Speaker ${localIndex}`;
+                let globalLabel = speakerMap.get(localKey);
+
+                if (!globalLabel) {
+                    if (localIndex !== null && localIndex >= nextSpeakerIndex) {
+                        globalLabel = `Speaker ${localIndex}`;
+                        nextSpeakerIndex = localIndex + 1;
+                    } else {
+                        globalLabel = `Speaker ${nextSpeakerIndex}`;
+                        nextSpeakerIndex += 1;
+                    }
+                    speakerMap.set(localKey, globalLabel);
+                }
+
+                speaker = globalLabel;
+            }
+
+            segments.push({
+                start,
+                end,
+                text: segment.text,
+                ...(speaker ? { speaker } : {}),
+            });
         }
     }
 
@@ -254,24 +262,34 @@ export const createSpeechProviderRouter = (
 
                 const chunks = await config.chunker.chunk(request, maxBytes);
                 try {
-                    const results = await mapWithConcurrency(
-                        chunks,
-                        config.chunkConcurrency ?? 2,
-                        async (chunk) =>
-                            attempt(
-                                entry,
-                                {
-                                    audioPath: chunk.audioPath,
-                                    mimeType: chunk.mimeType,
-                                    metadata: {
-                                        ...request.metadata,
-                                        audioSeconds: chunk.audioSeconds,
-                                        promptSuffix: `This is a chunk beginning at [${formatPromptTimestamp(chunk.startOffsetSeconds)}]. Continue timestamps from that offset.`,
-                                    },
+                    // Speaker continuity needs the previous chunk's labels, so chunks
+                    // are transcribed in order rather than concurrently.
+                    const results: ProviderAttempt[] = [];
+                    let nextSpeakerIndex = 1;
+
+                    for (const chunk of chunks) {
+                        const result = await attempt(
+                            entry,
+                            {
+                                audioPath: chunk.audioPath,
+                                mimeType: chunk.mimeType,
+                                metadata: {
+                                    ...request.metadata,
+                                    audioSeconds: chunk.audioSeconds,
+                                    promptSuffix: `This is a chunk beginning at [${formatPromptTimestamp(chunk.startOffsetSeconds)}]. Continue timestamps from that offset. Continue speaker labels from Speaker ${nextSpeakerIndex}; do not restart at Speaker 1.`,
                                 },
-                                chunk.audioSeconds,
-                            ),
-                    );
+                            },
+                            chunk.audioSeconds,
+                        );
+
+                        if (result.kind === 'success') {
+                            nextSpeakerIndex = nextSpeakerIndexAfter(
+                                result.response.segments ?? [],
+                                nextSpeakerIndex,
+                            );
+                        }
+                        results.push(result);
+                    }
 
                     const failure = results.find(
                         (result): result is Extract<ProviderAttempt, { kind: 'retryable' }> =>

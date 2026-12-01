@@ -25,6 +25,20 @@ function citationQuote(document: RagDocument): string {
     return typeof quote === 'string' && quote.trim() ? quote : document.content;
 }
 
+function citationAnchor(document: RagDocument): Pick<
+    RagCitation,
+    'segmentId' | 'startMs' | 'endMs' | 'speakerLabel'
+> {
+    const { segmentId, startMs, endMs, speakerLabel } = document.metadata;
+
+    return {
+        ...(typeof segmentId === 'string' ? { segmentId } : {}),
+        ...(typeof startMs === 'number' ? { startMs } : {}),
+        ...(typeof endMs === 'number' ? { endMs } : {}),
+        ...(typeof speakerLabel === 'string' ? { speakerLabel } : {}),
+    };
+}
+
 function buildCitations(
     documents: RetrievedDocument[],
     answer: string,
@@ -49,6 +63,7 @@ function buildCitations(
         sourceType: document.sourceType,
         meetingId: document.meetingId,
         quote: citationQuote(document),
+        ...citationAnchor(document),
     }));
 }
 

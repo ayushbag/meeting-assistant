@@ -7,6 +7,7 @@ import { errorHandler } from './middlewares/errorHandler.middleware.js';
 import { env } from './config/app.config.js';
 import authRoutes from './routes/auth.routes.js';
 import { meetingRoutes } from './routes/meeting.routes.js';
+import { searchRoutes } from './routes/search.routes.js';
 import { authenticate } from './middlewares/auth.middleware.js';
 import { requestIdMiddleware } from './middlewares/request-id.middleware.js';
 import { getReadiness } from './service/health.service.js';
@@ -62,6 +63,7 @@ app.get(
 // API routes
 app.use(`${BASE_PATH}/auth`, authRoutes);
 app.use(`${BASE_PATH}/meetings`, authenticate, meetingRoutes);
+app.use(`${BASE_PATH}/search`, authenticate, searchRoutes);
 
 // unknown routes use the same JSON envelope as application errors
 app.use((req, res) => {

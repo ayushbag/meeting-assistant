@@ -1,15 +1,12 @@
 import { cn } from '@repo/ui';
 
 import { CitationChip, Citations } from '@/components/chat/Citations';
+import { normalizeChatCitation } from '@/lib/citation-links';
 import type { ChatCitation, ChatMessage } from '@/lib/chat';
 
 const SOURCE_PATTERN = /^\[Source (\d+(?:,\s*\d+)*)\]$/;
 const ANSWER_PATTERN = /(\[Source \d+(?:,\s*\d+)*\])/g;
 const SOURCE_MARKER_PATTERN = /\[Source \d+(?:,\s*\d+)*\]/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function normalizeCitations(value: unknown): ChatCitation[] {
   if (!Array.isArray(value)) {
@@ -17,29 +14,8 @@ function normalizeCitations(value: unknown): ChatCitation[] {
   }
 
   return value.flatMap((item) => {
-    if (!isRecord(item)) {
-      return [];
-    }
-
-    const { documentId, sourceType, meetingId, quote } = item;
-
-    if (
-      typeof documentId !== 'string' ||
-      typeof sourceType !== 'string' ||
-      typeof meetingId !== 'string' ||
-      typeof quote !== 'string'
-    ) {
-      return [];
-    }
-
-    return [
-      {
-        documentId,
-        sourceType,
-        meetingId,
-        quote,
-      } as ChatCitation,
-    ];
+    const citation = normalizeChatCitation(item);
+    return citation ? [citation] : [];
   });
 }
 

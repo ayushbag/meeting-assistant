@@ -1,0 +1,479 @@
+{
+  "version": 1,
+  "scope": {
+    "mode": "offline-deterministic",
+    "fixtureCount": 20,
+    "description": "Pipeline regression baseline using canned model outputs and fake Qdrant data. Not a live-provider quality score."
+  },
+  "totals": {
+    "classification": {
+      "correct": 19,
+      "total": 20,
+      "accuracy": 0.95
+    },
+    "route": {
+      "correct": 18,
+      "total": 20,
+      "accuracy": 0.9
+    },
+    "extraction": {
+      "truePositive": 36,
+      "falsePositive": 1,
+      "falseNegative": 1,
+      "precision": 0.973,
+      "recall": 0.973
+    },
+    "retrieval": {
+      "queries": 20,
+      "perMeetingHitAt5": 0.85,
+      "crossMeetingHitAt5": 0.85
+    },
+    "citation": {
+      "faithful": 18,
+      "total": 20,
+      "faithfulness": 0.9
+    }
+  },
+  "fixtures": [
+    {
+      "id": "business-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "business-02",
+      "classificationCorrect": true,
+      "routeCorrect": false,
+      "extraction": {
+        "truePositive": 1,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": [
+        {
+          "metric": "route",
+          "detail": "expected business route, got generic"
+        }
+      ]
+    },
+    {
+      "id": "business-03",
+      "classificationCorrect": false,
+      "routeCorrect": false,
+      "extraction": {
+        "truePositive": 1,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": [
+        {
+          "metric": "classification",
+          "detail": "expected business, model returned sales"
+        },
+        {
+          "metric": "route",
+          "detail": "expected business route, got sales"
+        }
+      ]
+    },
+    {
+      "id": "lecture-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "lecture-02",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 0,
+        "crossMeetingHits": 0
+      },
+      "citationFaithful": true,
+      "failures": [
+        {
+          "metric": "retrieval",
+          "detail": "retrieval miss for \"derivatives\" (meeting=false, cross=false)"
+        }
+      ]
+    },
+    {
+      "id": "lecture-03",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 1,
+        "falsePositive": 0,
+        "falseNegative": 1
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": [
+        {
+          "metric": "extraction",
+          "detail": "extraction fp=0, fn=1"
+        }
+      ]
+    },
+    {
+      "id": "standup-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "standup-02",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "standup-03",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 1,
+        "falsePositive": 1,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": [
+        {
+          "metric": "extraction",
+          "detail": "extraction fp=1, fn=0"
+        }
+      ]
+    },
+    {
+      "id": "review-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "review-02",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "review-03",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 0,
+        "crossMeetingHits": 0
+      },
+      "citationFaithful": true,
+      "failures": [
+        {
+          "metric": "retrieval",
+          "detail": "retrieval miss for \"quantum waterfall\" (meeting=false, cross=false)"
+        }
+      ]
+    },
+    {
+      "id": "sales-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "sales-02",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 0,
+        "crossMeetingHits": 0
+      },
+      "citationFaithful": false,
+      "failures": [
+        {
+          "metric": "retrieval",
+          "detail": "retrieval miss for \"security requirements\" (meeting=false, cross=false)"
+        },
+        {
+          "metric": "citation",
+          "detail": "citation failure for \"What security features are required?\" (ids=false, quotes=true)"
+        }
+      ]
+    },
+    {
+      "id": "interview-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "interview-02",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "brainstorm-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "brainstorm-02",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "other-01",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": true,
+      "failures": []
+    },
+    {
+      "id": "other-02",
+      "classificationCorrect": true,
+      "routeCorrect": true,
+      "extraction": {
+        "truePositive": 2,
+        "falsePositive": 0,
+        "falseNegative": 0
+      },
+      "retrieval": {
+        "queries": 1,
+        "perMeetingHits": 1,
+        "crossMeetingHits": 1
+      },
+      "citationFaithful": false,
+      "failures": [
+        {
+          "metric": "citation",
+          "detail": "citation failure for \"When is the office move?\" (ids=false, quotes=true)"
+        }
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "fixtureId": "business-02",
+      "metric": "route",
+      "detail": "expected business route, got generic"
+    },
+    {
+      "fixtureId": "business-03",
+      "metric": "classification",
+      "detail": "expected business, model returned sales"
+    },
+    {
+      "fixtureId": "business-03",
+      "metric": "route",
+      "detail": "expected business route, got sales"
+    },
+    {
+      "fixtureId": "lecture-02",
+      "metric": "retrieval",
+      "detail": "retrieval miss for \"derivatives\" (meeting=false, cross=false)"
+    },
+    {
+      "fixtureId": "lecture-03",
+      "metric": "extraction",
+      "detail": "extraction fp=0, fn=1"
+    },
+    {
+      "fixtureId": "standup-03",
+      "metric": "extraction",
+      "detail": "extraction fp=1, fn=0"
+    },
+    {
+      "fixtureId": "review-03",
+      "metric": "retrieval",
+      "detail": "retrieval miss for \"quantum waterfall\" (meeting=false, cross=false)"
+    },
+    {
+      "fixtureId": "sales-02",
+      "metric": "retrieval",
+      "detail": "retrieval miss for \"security requirements\" (meeting=false, cross=false)"
+    },
+    {
+      "fixtureId": "sales-02",
+      "metric": "citation",
+      "detail": "citation failure for \"What security features are required?\" (ids=false, quotes=true)"
+    },
+    {
+      "fixtureId": "other-02",
+      "metric": "citation",
+      "detail": "citation failure for \"When is the office move?\" (ids=false, quotes=true)"
+    }
+  ]
+}

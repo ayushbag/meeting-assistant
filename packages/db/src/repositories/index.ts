@@ -10,6 +10,10 @@ export * as diagnosticsRepository from './diagnostics.repository.js';
 
 export type { RecordingStatusDiagnostics } from './recording.repository.js';
 export type {
+    TranscriptSegmentRecord,
+    TranscriptSegmentUpsert,
+} from './transcript.repository.js';
+export type {
     IntelligenceStatusValue,
     PersistIntelligenceInput,
 } from './meetingIntelligence.repository.js';

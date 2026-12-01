@@ -1,10 +1,13 @@
-export const SPEECH_PROMPT_VERSION = 'speech-transcribe-v1';
+export const SPEECH_PROMPT_VERSION = 'speech-transcribe-v2';
 
 export const TRANSCRIBE_PROMPT = `
 You are a professional transcription service. Transcribe the provided audio verbatim.
 - Preserve the original wording exactly. Do not summarize, paraphrase, or clean up speech.
-- Label speaker turns as "Speaker 1", "Speaker 2", etc. when distinguishable.
-- Prefix each speaker turn with a [MM:SS] timestamp.
+- Emit one line per speaker turn in exactly this format: [MM:SS] Speaker 1: <verbatim words>
+- Use "Speaker 1", "Speaker 2", etc. when speakers are distinguishable. Keep labels
+  consistent for the same speaker throughout the recording.
+- Do not use bullets, headings, markdown, or blank lines. Every line must start with
+  a timestamp and speaker label.
 - Mark unintelligible audio as [inaudible].
 - ALWAYS transcribe in the Latin alphabet (romanized script). For Hindi and any other
   Indic languages, write the words in romanized Latin script exactly as they sound

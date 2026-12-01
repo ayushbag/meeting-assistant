@@ -1,8 +1,11 @@
-import type { TranscriptChunk } from './types.js';
+import type { TranscriptChunk, TranscriptSegmentAnchor } from './types.js';
 
 interface TranscriptLine {
     speaker: string;
     text: string;
+    segmentId?: string;
+    startMs?: number;
+    endMs?: number;
 }
 
 const MAX_CHARS = 3000;
@@ -39,11 +42,22 @@ function parseTranscript(transcript: string): TranscriptLine[] {
         });
 }
 
+function parseAnchors(segments: TranscriptSegmentAnchor[]): TranscriptLine[] {
+    return segments.map((segment) => ({
+        speaker: segment.speakerLabel ?? 'Unknown',
+        text: segment.text,
+        segmentId: segment.id,
+        startMs: segment.startMs,
+        endMs: segment.endMs,
+    }));
+}
+
 export function chunkTranscript(
     meetingId: string,
     transcript: string,
+    segments: TranscriptSegmentAnchor[] = [],
 ): TranscriptChunk[] {
-    const lines = parseTranscript(transcript);
+    const lines = segments.length > 0 ? parseAnchors(segments) : parseTranscript(transcript);
 
     const chunks: TranscriptChunk[] = [];
     let currentLines: TranscriptLine[] = [];
@@ -51,6 +65,12 @@ export function chunkTranscript(
 
     const flush = () => {
         if (currentLines.length === 0) {
+            return;
+        }
+
+        const first = currentLines[0];
+        const last = currentLines[currentLines.length - 1];
+        if (!first || !last) {
             return;
         }
 
@@ -65,8 +85,12 @@ export function chunkTranscript(
                 .join('\n'),
             metadata: {
                 chunkIndex,
-                startSpeaker: currentLines[0]?.speaker,
-                endSpeaker: currentLines[currentLines.length - 1]?.speaker,
+                startSpeaker: first.speaker,
+                endSpeaker: last.speaker,
+                ...(first.segmentId ? { segmentId: first.segmentId } : {}),
+                ...(first.startMs !== undefined ? { startMs: first.startMs } : {}),
+                ...(last.endMs !== undefined ? { endMs: last.endMs } : {}),
+                ...(first.speaker !== 'Unknown' ? { speakerLabel: first.speaker } : {}),
             },
         });
 

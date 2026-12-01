@@ -13,7 +13,14 @@ describe('buildRagDocuments', () => {
                     {
                         label: 'Rollback path',
                         detail: 'Restore the previous release.',
-                        evidence: { quote: 'Restore the previous release.' },
+                        evidence: {
+                            quote: 'Restore the previous release.',
+                            segmentId: 'segment-1',
+                            segmentOrdinal: 0,
+                            startMs: 5000,
+                            endMs: 9000,
+                            speakerLabel: 'Speaker 1',
+                        },
                     },
                 ],
                 ideas: [
@@ -42,6 +49,11 @@ describe('buildRagDocuments', () => {
         expect(details[1]?.metadata).toMatchObject({
             field: 'concepts',
             quote: 'Restore the previous release.',
+            segmentId: 'segment-1',
+            segmentOrdinal: 0,
+            startMs: 5000,
+            endMs: 9000,
+            speakerLabel: 'Speaker 1',
         });
         expect(details[2]?.content).toContain('Category: delivery');
     });

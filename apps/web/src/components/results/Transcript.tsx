@@ -19,8 +19,19 @@ type TranscriptProps = {
   error?: string | null;
 };
 
+function formatClock(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export function Transcript({ data, isLoading = false, error }: TranscriptProps) {
-  const turns = useMemo(() => parseTranscript(data?.content), [data?.content]);
+  const segments = data?.segments;
+  const hasSegments = Boolean(segments?.length);
+  const turns = useMemo(
+    () => (hasSegments ? [] : parseTranscript(data?.content)),
+    [data?.content, hasSegments],
+  );
 
   return (
     <Card id="transcript" className="scroll-mt-6">
@@ -48,13 +59,35 @@ export function Transcript({ data, isLoading = false, error }: TranscriptProps) 
                 </p>
               ) : null}
 
-              {!isLoading && !error && turns.length === 0 ? (
+              {!isLoading && !error && !hasSegments && turns.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
                   No transcript is available for this meeting.
                 </p>
               ) : null}
 
-              {!isLoading && !error && turns.length > 0 ? (
+              {!isLoading && !error && hasSegments ? (
+                <ol className="space-y-3">
+                  {segments?.map((segment) => (
+                    <li
+                      key={segment.id}
+                      id={`transcript-${segment.id}`}
+                      className="scroll-mt-6 space-y-1 rounded-md border border-border p-3"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {formatClock(segment.startMs)}
+                        </span>
+                        {segment.speakerLabel ? (
+                          <span className="text-sm font-medium">{segment.speakerLabel}</span>
+                        ) : null}
+                      </div>
+                      <p className="text-sm leading-relaxed">{segment.text}</p>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+
+              {!isLoading && !error && !hasSegments && turns.length > 0 ? (
                 <ol className="space-y-3">
                   {turns.map((turn) => (
                     <li

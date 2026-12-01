@@ -9,7 +9,9 @@
     "check-types": "turbo run check-types",
     "generate": "pnpm --filter @repo/db generate",
     "migrate:diff": "pnpm --filter @repo/db migrate:diff",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "vitest run --config eval/vitest.config.ts && node scripts/eval/check-baseline.mjs",
+    "eval:update": "vitest run --config eval/vitest.config.ts"
   },
   "devDependencies": {
     "dotenv": "^17.4.2",

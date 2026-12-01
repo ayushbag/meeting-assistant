@@ -114,6 +114,7 @@ export const processAIJob = async (job: Job<AIProcessingJob>) => {
                 model: transcription?.model,
                 promptVersion: transcription?.promptVersion,
                 audioSha256: transcription?.audioSha256,
+                segments: transcription?.segments,
             });
 
             // Transcript is durable; summary and intelligence can now run in parallel.

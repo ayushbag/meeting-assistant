@@ -1,11 +1,21 @@
 import { apiFetch } from '@/lib/api';
 import type { IntelligenceStatus, MeetingType } from '@/lib/meetings';
 
+export type TranscriptSegmentResult = {
+  id: string;
+  ordinal: number;
+  startMs: number;
+  endMs: number;
+  text: string;
+  speakerLabel: string | null;
+};
+
 export type TranscriptResult = {
   meetingId: string;
   content: string;
   createdAt: string;
   updatedAt: string;
+  segments?: TranscriptSegmentResult[];
 };
 
 export type SummaryResult = {

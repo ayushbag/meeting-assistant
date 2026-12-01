@@ -4,6 +4,7 @@ export * from './ai.factory.js';
 export * from './text/types.js';
 export * from './speech/types.js';
 export * from './speech/prompt.js';
+export * from './speech/transcript-parser.js';
 export * from './speech/factory.js';
 export * from './speech/router.js';
 export * from './speech/providers/gemini.provider.js';
