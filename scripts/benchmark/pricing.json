@@ -1,0 +1,27 @@
+{
+  "asOf": "2026-12-01",
+  "currency": "USD",
+  "source": "Provider free tiers only. No monetary charge, subject to quota and rate limits. Paid rates are intentionally unset until a dated, sourced table is added.",
+  "providers": {
+    "gemini": {
+      "free": {
+        "inputPer1M": 0,
+        "outputPer1M": 0,
+        "audioPerMinute": 0
+      },
+      "paid": {
+        "inputPer1M": null,
+        "outputPer1M": null,
+        "audioPerMinute": null
+      }
+    },
+    "groq": {
+      "free": {
+        "audioPerMinute": 0
+      },
+      "paid": {
+        "audioPerMinute": null
+      }
+    }
+  }
+}

@@ -11,7 +11,8 @@
     "migrate:diff": "pnpm --filter @repo/db migrate:diff",
     "test": "vitest run",
     "eval": "vitest run --config eval/vitest.config.ts && node scripts/eval/check-baseline.mjs",
-    "eval:update": "vitest run --config eval/vitest.config.ts"
+    "eval:update": "vitest run --config eval/vitest.config.ts",
+    "benchmark": "pnpm --dir apps/worker exec tsx ../../scripts/benchmark/run.ts"
   },
   "devDependencies": {
     "dotenv": "^17.4.2",

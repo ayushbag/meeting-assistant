@@ -127,6 +127,20 @@ The probe fails if any result belongs to `FOREIGN_MEETING_ID`. It has not been
 executed here because it needs a real logged-in account. No unauthenticated API
 probe was made.
 
+## Deterministic performance benchmark
+
+`pnpm benchmark` runs the extraction and RAG-document CPU stages on synthetic
+15, 30, 60, and 120-minute transcripts with canned provider outputs. It writes
+`documentation/benchmarks/latest.json` and `latest.md` with p50/p95 timings,
+extraction RTF, estimated tokens, bottleneck stage, and free-tier cost per
+meeting-hour.
+
+This is not a provider-backed benchmark: it does not measure Gemini/Groq
+latency, real transcription RTF, quota behavior, embedding/indexing cost, or
+paid-provider pricing. Paid rates remain `unavailable` until a dated, sourced
+table is configured in `scripts/benchmark/pricing.json`. See
+`documentation/benchmarks/README.md` for definitions and update steps.
+
 ## Verification
 
 Automated fixture coverage lives in `tests/intelligence-pipelines.test.ts`,
@@ -143,6 +157,7 @@ Verification performed locally:
 - `pnpm.cmd lint` — 0 errors, 2 pre-existing warnings
 - `pnpm.cmd test`
 - `pnpm.cmd build`
+- `pnpm.cmd benchmark` — deterministic offline CPU/token benchmark
 
 No production deployment, provider-backed live audio drill, or migrated-database
 drill was performed for this capability set. The SQL above is the check to run

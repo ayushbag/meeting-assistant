@@ -11,6 +11,7 @@ These files are the committed setup and operator documentation. Local implementa
 | [runbook.md](runbook.md)                               | Diagnose health, uploads, queues, quotas, rate limits, email, chat, and failed jobs      |
 | [deployment-log.md](deployment-log.md)                 | Verified deployments, drills, and pending operational work                               |
 | [eval/README.md](eval/README.md)                       | Offline evaluation harness, metrics, and baseline update procedure                       |
+| [benchmarks/README.md](benchmarks/README.md)           | Deterministic offline performance/token benchmark and committed tables                   |
 
 Start with [setup.md](setup.md) for development or [deployment.md](deployment.md) for a release.
 
@@ -22,6 +23,7 @@ Start with [setup.md](setup.md) for development or [deployment.md](deployment.md
 - Gemini is the primary AI provider; Groq Whisper is an optional free fallback.
 - There is no local Whisper service, GPU requirement, paid fallback, Chrome extension, teams/workspaces, billing, analytics dashboard, calendar/Zoom/Meet integration, or mobile app.
 - A committed offline evaluation baseline gates pipeline behavior; live-provider evaluation is not part of that gate.
+- A deterministic offline benchmark publishes pipeline CPU/token tables; it does not measure provider latency or paid cost.
 - A production deployment, automatic rollback drill, scratch backup restore, and real Linux/Docker `SIGTERM` drill have not yet been recorded in [deployment-log.md](deployment-log.md).
 
 Keep this file and the linked guides truthful as the system changes.

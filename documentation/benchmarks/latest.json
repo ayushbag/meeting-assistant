@@ -1,0 +1,423 @@
+{
+  "version": 1,
+  "mode": "deterministic-offline",
+  "generatedAt": "2026-12-02T07:42:51.030Z",
+  "pricing": {
+    "asOf": "2026-12-01",
+    "currency": "USD",
+    "source": "Provider free tiers only. No monetary charge, subject to quota and rate limits. Paid rates are intentionally unset until a dated, sourced table is added.",
+    "paidRatesConfigured": false
+  },
+  "fixtures": [
+    {
+      "id": "synthetic-15m",
+      "minutes": 15,
+      "audioSeconds": 900,
+      "transcriptChars": 16668,
+      "segments": 2,
+      "chunks": 6,
+      "documents": 11,
+      "stages": {
+        "intelligence.segment": {
+          "stage": "intelligence.segment",
+          "samples": 20,
+          "p50Ms": 0.057,
+          "p95Ms": 0.08,
+          "minMs": 0.034,
+          "maxMs": 0.091
+        },
+        "intelligence.parse": {
+          "stage": "intelligence.parse",
+          "samples": 20,
+          "p50Ms": 0.079,
+          "p95Ms": 0.166,
+          "minMs": 0.056,
+          "maxMs": 0.18
+        },
+        "intelligence.verify.segment": {
+          "stage": "intelligence.verify.segment",
+          "samples": 20,
+          "p50Ms": 0.33,
+          "p95Ms": 0.73,
+          "minMs": 0.204,
+          "maxMs": 0.737
+        },
+        "intelligence.merge": {
+          "stage": "intelligence.merge",
+          "samples": 20,
+          "p50Ms": 0.015,
+          "p95Ms": 0.024,
+          "minMs": 0.008,
+          "maxMs": 0.028
+        },
+        "intelligence.verify.merged": {
+          "stage": "intelligence.verify.merged",
+          "samples": 20,
+          "p50Ms": 0.411,
+          "p95Ms": 0.778,
+          "minMs": 0.255,
+          "maxMs": 1.079
+        },
+        "rag.chunk": {
+          "stage": "rag.chunk",
+          "samples": 20,
+          "p50Ms": 0.055,
+          "p95Ms": 0.071,
+          "minMs": 0.033,
+          "maxMs": 0.108
+        },
+        "rag.documents": {
+          "stage": "rag.documents",
+          "samples": 20,
+          "p50Ms": 0.016,
+          "p95Ms": 0.024,
+          "minMs": 0.009,
+          "maxMs": 0.048
+        }
+      },
+      "timings": {
+        "extractionP50Ms": 0.892,
+        "extractionP95Ms": 1.778,
+        "pipelineP50Ms": 1.224,
+        "pipelineP95Ms": 1.864,
+        "extractionRtf": 9.9e-7,
+        "pipelineRtf": 0.00000136
+      },
+      "tokens": {
+        "estimated": true,
+        "classificationInput": 4617,
+        "extractionInput": 6211,
+        "extractionOutput": 320,
+        "mergeInput": 1021,
+        "mergeOutput": 284,
+        "totalInput": 11849,
+        "totalOutput": 604,
+        "total": 12453
+      },
+      "cost": {
+        "freeTierUsd": 0,
+        "paidUsd": null,
+        "perMeetingHourFreeTierUsd": 0,
+        "perMeetingHourPaidUsd": null
+      },
+      "bottleneck": {
+        "stage": "intelligence.verify.merged",
+        "share": 0.336
+      }
+    },
+    {
+      "id": "synthetic-30m",
+      "minutes": 30,
+      "audioSeconds": 1800,
+      "transcriptChars": 33272,
+      "segments": 3,
+      "chunks": 12,
+      "documents": 16,
+      "stages": {
+        "intelligence.segment": {
+          "stage": "intelligence.segment",
+          "samples": 20,
+          "p50Ms": 0.067,
+          "p95Ms": 0.095,
+          "minMs": 0.058,
+          "maxMs": 0.151
+        },
+        "intelligence.parse": {
+          "stage": "intelligence.parse",
+          "samples": 20,
+          "p50Ms": 0.084,
+          "p95Ms": 0.175,
+          "minMs": 0.057,
+          "maxMs": 0.211
+        },
+        "intelligence.verify.segment": {
+          "stage": "intelligence.verify.segment",
+          "samples": 20,
+          "p50Ms": 0.428,
+          "p95Ms": 0.744,
+          "minMs": 0.395,
+          "maxMs": 1.434
+        },
+        "intelligence.merge": {
+          "stage": "intelligence.merge",
+          "samples": 20,
+          "p50Ms": 0.015,
+          "p95Ms": 0.026,
+          "minMs": 0.008,
+          "maxMs": 0.037
+        },
+        "intelligence.verify.merged": {
+          "stage": "intelligence.verify.merged",
+          "samples": 20,
+          "p50Ms": 0.406,
+          "p95Ms": 0.787,
+          "minMs": 0.381,
+          "maxMs": 0.913
+        },
+        "rag.chunk": {
+          "stage": "rag.chunk",
+          "samples": 20,
+          "p50Ms": 0.069,
+          "p95Ms": 0.14,
+          "minMs": 0.056,
+          "maxMs": 0.16
+        },
+        "rag.documents": {
+          "stage": "rag.documents",
+          "samples": 20,
+          "p50Ms": 0.014,
+          "p95Ms": 0.025,
+          "minMs": 0.01,
+          "maxMs": 0.047
+        }
+      },
+      "timings": {
+        "extractionP50Ms": 1,
+        "extractionP95Ms": 1.827,
+        "pipelineP50Ms": 1.525,
+        "pipelineP95Ms": 2.239,
+        "extractionRtf": 5.6e-7,
+        "pipelineRtf": 8.5e-7
+      },
+      "tokens": {
+        "estimated": true,
+        "classificationInput": 8768,
+        "extractionInput": 11484,
+        "extractionOutput": 479,
+        "mergeInput": 1179,
+        "mergeOutput": 407,
+        "totalInput": 21431,
+        "totalOutput": 886,
+        "total": 22317
+      },
+      "cost": {
+        "freeTierUsd": 0,
+        "paidUsd": null,
+        "perMeetingHourFreeTierUsd": 0,
+        "perMeetingHourPaidUsd": null
+      },
+      "bottleneck": {
+        "stage": "intelligence.verify.segment",
+        "share": 0.281
+      }
+    },
+    {
+      "id": "synthetic-60m",
+      "minutes": 60,
+      "audioSeconds": 3600,
+      "transcriptChars": 66484,
+      "segments": 6,
+      "chunks": 23,
+      "documents": 30,
+      "stages": {
+        "intelligence.segment": {
+          "stage": "intelligence.segment",
+          "samples": 20,
+          "p50Ms": 0.138,
+          "p95Ms": 0.299,
+          "minMs": 0.119,
+          "maxMs": 0.325
+        },
+        "intelligence.parse": {
+          "stage": "intelligence.parse",
+          "samples": 20,
+          "p50Ms": 0.161,
+          "p95Ms": 0.351,
+          "minMs": 0.129,
+          "maxMs": 0.372
+        },
+        "intelligence.verify.segment": {
+          "stage": "intelligence.verify.segment",
+          "samples": 20,
+          "p50Ms": 1.289,
+          "p95Ms": 2.182,
+          "minMs": 0.855,
+          "maxMs": 2.274
+        },
+        "intelligence.merge": {
+          "stage": "intelligence.merge",
+          "samples": 20,
+          "p50Ms": 0.029,
+          "p95Ms": 0.041,
+          "minMs": 0.019,
+          "maxMs": 0.043
+        },
+        "intelligence.verify.merged": {
+          "stage": "intelligence.verify.merged",
+          "samples": 20,
+          "p50Ms": 1.361,
+          "p95Ms": 2.302,
+          "minMs": 0.822,
+          "maxMs": 2.549
+        },
+        "rag.chunk": {
+          "stage": "rag.chunk",
+          "samples": 20,
+          "p50Ms": 0.131,
+          "p95Ms": 0.327,
+          "minMs": 0.103,
+          "maxMs": 0.373
+        },
+        "rag.documents": {
+          "stage": "rag.documents",
+          "samples": 20,
+          "p50Ms": 0.021,
+          "p95Ms": 0.054,
+          "minMs": 0.017,
+          "maxMs": 0.082
+        }
+      },
+      "timings": {
+        "extractionP50Ms": 2.978,
+        "extractionP95Ms": 5.175,
+        "pipelineP50Ms": 3.798,
+        "pipelineP95Ms": 5.467,
+        "extractionRtf": 8.3e-7,
+        "pipelineRtf": 0.00000106
+      },
+      "tokens": {
+        "estimated": true,
+        "classificationInput": 17071,
+        "extractionInput": 23155,
+        "extractionOutput": 955,
+        "mergeInput": 1656,
+        "mergeOutput": 774,
+        "totalInput": 41882,
+        "totalOutput": 1729,
+        "total": 43611
+      },
+      "cost": {
+        "freeTierUsd": 0,
+        "paidUsd": null,
+        "perMeetingHourFreeTierUsd": 0,
+        "perMeetingHourPaidUsd": null
+      },
+      "bottleneck": {
+        "stage": "intelligence.verify.merged",
+        "share": 0.358
+      }
+    },
+    {
+      "id": "synthetic-120m",
+      "minutes": 120,
+      "audioSeconds": 7200,
+      "transcriptChars": 132972,
+      "segments": 12,
+      "chunks": 46,
+      "documents": 54,
+      "stages": {
+        "intelligence.segment": {
+          "stage": "intelligence.segment",
+          "samples": 20,
+          "p50Ms": 0.242,
+          "p95Ms": 0.414,
+          "minMs": 0.226,
+          "maxMs": 0.758
+        },
+        "intelligence.parse": {
+          "stage": "intelligence.parse",
+          "samples": 20,
+          "p50Ms": 0.23,
+          "p95Ms": 0.535,
+          "minMs": 0.209,
+          "maxMs": 0.679
+        },
+        "intelligence.verify.segment": {
+          "stage": "intelligence.verify.segment",
+          "samples": 20,
+          "p50Ms": 1.976,
+          "p95Ms": 3.123,
+          "minMs": 1.718,
+          "maxMs": 3.633
+        },
+        "intelligence.merge": {
+          "stage": "intelligence.merge",
+          "samples": 20,
+          "p50Ms": 0.037,
+          "p95Ms": 0.142,
+          "minMs": 0.025,
+          "maxMs": 0.144
+        },
+        "intelligence.verify.merged": {
+          "stage": "intelligence.verify.merged",
+          "samples": 20,
+          "p50Ms": 1.958,
+          "p95Ms": 3.026,
+          "minMs": 1.688,
+          "maxMs": 3.34
+        },
+        "rag.chunk": {
+          "stage": "rag.chunk",
+          "samples": 20,
+          "p50Ms": 0.225,
+          "p95Ms": 0.36,
+          "minMs": 0.195,
+          "maxMs": 0.428
+        },
+        "rag.documents": {
+          "stage": "rag.documents",
+          "samples": 20,
+          "p50Ms": 0.027,
+          "p95Ms": 0.035,
+          "minMs": 0.024,
+          "maxMs": 0.054
+        }
+      },
+      "timings": {
+        "extractionP50Ms": 4.443,
+        "extractionP95Ms": 7.24,
+        "pipelineP50Ms": 6.125,
+        "pipelineP95Ms": 6.848,
+        "extractionRtf": 6.2e-7,
+        "pipelineRtf": 8.5e-7
+      },
+      "tokens": {
+        "estimated": true,
+        "classificationInput": 33693,
+        "extractionInput": 46510,
+        "extractionOutput": 1917,
+        "mergeInput": 2618,
+        "mergeOutput": 1506,
+        "totalInput": 82821,
+        "totalOutput": 3423,
+        "total": 86244
+      },
+      "cost": {
+        "freeTierUsd": 0,
+        "paidUsd": null,
+        "perMeetingHourFreeTierUsd": 0,
+        "perMeetingHourPaidUsd": null
+      },
+      "bottleneck": {
+        "stage": "intelligence.verify.segment",
+        "share": 0.323
+      }
+    }
+  ],
+  "totals": {
+    "fixtures": 4,
+    "meetingHours": 3.75,
+    "extractionP50Ms": 9.313,
+    "extractionP95Ms": 16.02,
+    "pipelineP50Ms": 12.672,
+    "pipelineP95Ms": 16.418,
+    "extractionRtf": 6.9e-7,
+    "pipelineRtf": 9.4e-7,
+    "totalInputTokens": 157983,
+    "totalOutputTokens": 6642,
+    "totalTokens": 164625,
+    "freeTierUsd": 0,
+    "paidUsd": null,
+    "perMeetingHourFreeTierUsd": 0,
+    "perMeetingHourPaidUsd": null
+  },
+  "limitations": [
+    "Synthetic transcripts are generated at 150 words per minute; they are not real audio.",
+    "Provider calls are replaced with canned intelligence objects, so classification and extraction model latency are not measured.",
+    "Token counts are estimated at four characters per token, not provider-reported usage.",
+    "Free-tier cost is zero by definition and does not represent paid-provider pricing or quota limits.",
+    "Paid rates are intentionally left unconfigured until a dated, sourced pricing table is added.",
+    "Stage timings are machine-dependent and should not be used as a CI latency gate.",
+    "RAG indexing and retrieval are outside this benchmark; only local chunking and document construction are timed."
+  ]
+}
