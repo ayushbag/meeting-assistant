@@ -9,7 +9,7 @@ The current build supports business and generic meetings through the browser. Re
 - Web application only.
 - Business and generic meeting result views.
 - Email/password authentication with httpOnly cookies.
-- Free hosted AI providers only: Gemini is primary; Groq Whisper is an optional fallback.
+- Free hosted AI providers only: Gemini is primary; OpenRouter is an optional text fallback and Groq Whisper is an optional transcription fallback.
 - No Chrome extension, teams/workspaces, billing, calendar/Zoom/Meet integrations, mobile apps, or analytics dashboards.
 - No local Whisper service, no GPU requirement, and no paid-provider fallback.
 
@@ -41,7 +41,7 @@ Speaker labels are preserved when the transcription provider emits them. Meeting
 | Queue          | BullMQ on Redis                                                                 |
 | Object storage | S3-compatible storage; MinIO for local development                              |
 | Vector search  | Qdrant                                                                          |
-| AI             | Gemini for transcription/summary/intelligence/embeddings; Groq Whisper fallback |
+| AI             | Gemini primary; OpenRouter text fallback; Groq Whisper transcription fallback   |
 | Tests          | Vitest unit, gated integration, and HTTP e2e suites                             |
 | CI             | GitHub Actions on every push and pull request                                   |
 
@@ -64,6 +64,7 @@ The API is mounted at `/api` by default. Health endpoints are at `/health/live` 
 - Docker Compose for local Postgres, Redis, MinIO, and Qdrant.
 - `ffmpeg` and `ffprobe` on both the API and worker hosts.
 - A Gemini API key for processing jobs.
+- An optional OpenRouter API key for the free text-generation fallback.
 - An optional Groq API key for transcription fallback.
 
 ## Quick start

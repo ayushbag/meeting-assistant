@@ -21,14 +21,17 @@ export const createGeminiTextProvider = (config: TextGenerationConfig): TextGene
 
             return {
                 text: response.text ?? '',
+                provider: 'gemini',
+                model: config.model,
             };
         },
 
         async generateStructured(
             request: GenerateStructuredRequest,
         ): Promise<GenerateTextResponse> {
+            const model = request.model ?? config.model;
             const response = await client.models.generateContent({
-                model: request.model ?? config.model,
+                model,
                 contents: request.prompt,
                 config: {
                     responseMimeType: 'application/json',
@@ -38,6 +41,8 @@ export const createGeminiTextProvider = (config: TextGenerationConfig): TextGene
 
             return {
                 text: response.text ?? '',
+                provider: 'gemini',
+                model,
             };
         },
     };

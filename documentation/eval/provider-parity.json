@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "fixtureCount": 5,
+  "providers": [
+    {
+      "id": "gemini",
+      "model": "gemini-flash-lite-latest",
+      "fixtures": [
+        {
+          "fixtureId": "business-01",
+          "classificationCorrect": false,
+          "routeCorrect": false,
+          "extraction": {
+            "truePositive": 1,
+            "falsePositive": 2,
+            "falseNegative": 1
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "business-02",
+          "classificationCorrect": true,
+          "routeCorrect": true,
+          "extraction": {
+            "truePositive": 1,
+            "falsePositive": 3,
+            "falseNegative": 0
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "business-03",
+          "classificationCorrect": false,
+          "routeCorrect": false,
+          "extraction": {
+            "truePositive": 1,
+            "falsePositive": 2,
+            "falseNegative": 0
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "lecture-01",
+          "classificationCorrect": true,
+          "routeCorrect": true,
+          "extraction": {
+            "truePositive": 0,
+            "falsePositive": 4,
+            "falseNegative": 2
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "lecture-02",
+          "classificationCorrect": true,
+          "routeCorrect": true,
+          "extraction": {
+            "truePositive": 0,
+            "falsePositive": 2,
+            "falseNegative": 2
+          },
+          "error": null
+        }
+      ],
+      "totals": {
+        "classification": {
+          "correct": 3,
+          "total": 5,
+          "accuracy": 0.6
+        },
+        "route": {
+          "correct": 3,
+          "total": 5,
+          "accuracy": 0.6
+        },
+        "extraction": {
+          "truePositive": 3,
+          "falsePositive": 13,
+          "falseNegative": 5,
+          "precision": 0.188,
+          "recall": 0.375
+        }
+      }
+    },
+    {
+      "id": "openrouter",
+      "model": "openrouter/free",
+      "fixtures": [
+        {
+          "fixtureId": "business-01",
+          "classificationCorrect": true,
+          "routeCorrect": true,
+          "extraction": {
+            "truePositive": 0,
+            "falsePositive": 7,
+            "falseNegative": 2
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "business-02",
+          "classificationCorrect": true,
+          "routeCorrect": true,
+          "extraction": {
+            "truePositive": 1,
+            "falsePositive": 4,
+            "falseNegative": 0
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "business-03",
+          "classificationCorrect": true,
+          "routeCorrect": true,
+          "extraction": {
+            "truePositive": 0,
+            "falsePositive": 9,
+            "falseNegative": 1
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "lecture-01",
+          "classificationCorrect": true,
+          "routeCorrect": true,
+          "extraction": {
+            "truePositive": 0,
+            "falsePositive": 4,
+            "falseNegative": 2
+          },
+          "error": null
+        },
+        {
+          "fixtureId": "lecture-02",
+          "classificationCorrect": null,
+          "routeCorrect": null,
+          "extraction": null,
+          "error": "Unexpected token '`', \"```json\n{\n\"... is not valid JSON"
+        }
+      ],
+      "totals": {
+        "classification": {
+          "correct": 4,
+          "total": 5,
+          "accuracy": 0.8
+        },
+        "route": {
+          "correct": 4,
+          "total": 5,
+          "accuracy": 0.8
+        },
+        "extraction": {
+          "truePositive": 1,
+          "falsePositive": 24,
+          "falseNegative": 5,
+          "precision": 0.04,
+          "recall": 0.167
+        }
+      }
+    }
+  ]
+}

@@ -31,6 +31,7 @@ A minimal production topology needs:
 | Qdrant                | Collection for meeting embeddings                             |
 | Gemini API key        | Primary provider for AI jobs                                  |
 | Groq API key          | Optional free transcription fallback                          |
+| OpenRouter API key    | Optional free text-generation fallback                        |
 | Worker host           | `ffmpeg`/`ffprobe` installed and outbound access to providers |
 | API host              | `ffmpeg`/`ffprobe` installed for pre-queue validation; SMTP if real emails are needed |
 
@@ -142,6 +143,7 @@ Configure alarms outside the application:
 
 - Gemini daily token/request budgets and alerts in the provider console.
 - Groq daily request/audio budgets and alerts in the provider console.
+- OpenRouter free-model request budgets and alerts in the provider console.
 - Redis memory alerts for queue growth and rate-limit keys.
 - Postgres storage and connection alerts.
 - S3 storage/request alerts and bucket versioning.

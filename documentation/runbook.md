@@ -94,14 +94,14 @@ Symptoms:
 
 Actions:
 
-1. Check Gemini and Groq quota in their provider consoles.
+1. Check Gemini, Groq, and OpenRouter quota in their provider consoles.
 2. Check `AI_REDIS_KEY_PREFIX` capacity buckets in Redis.
 3. Do not add a paid fallback; the design intentionally uses free providers only.
-4. Lower concurrent workers or tighten `GEMINI_*` / `GROQ_*` limits if the quota is repeatedly exhausted.
+4. Lower concurrent workers or tighten `GEMINI_*` / `GROQ_*` / `OPENROUTER_*` limits if the quota is repeatedly exhausted.
 5. Wait for the quota window or increase limits only within the free tier.
 6. Retry from the web UI once capacity returns.
 
-Never log or print `GROQ_API_KEY` or other provider keys.
+Never log or print `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or other provider keys.
 
 ## Rate-limit 429
 

@@ -1,3 +1,4 @@
+import type { TextGenerationProvider } from '@repo/ai';
 import { logger } from '@repo/logger';
 
 import { ai } from '../../config/ai.config.js';
@@ -9,13 +10,14 @@ const MAX_RETRIES = 1;
 export const extractIntelligence = async (
     transcript: string,
     pipeline: IntelligencePipeline,
+    provider: TextGenerationProvider = ai.text,
 ): Promise<IntelligenceResult> => {
     const basePrompt = pipeline.prompt(transcript);
 
     let prompt = basePrompt;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-        const response = await ai.text.generateStructured({
+        const response = await provider.generateStructured({
             prompt,
             jsonSchema: pipeline.schema.toJSONSchema(),
         });

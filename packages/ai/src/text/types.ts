@@ -1,9 +1,11 @@
-export type TextGenerationProviderType = 'gemini' | 'openai' | 'ollama';
+export type TextGenerationProviderType = 'gemini' | 'openrouter' | 'openai' | 'ollama';
 
 export interface TextGenerationConfig {
     provider: TextGenerationProviderType;
     apiKey?: string;
     model: string;
+    baseUrl?: string;
+    timeoutMs?: number;
 }
 
 export interface GenerateTextRequest {
@@ -12,6 +14,8 @@ export interface GenerateTextRequest {
 
 export interface GenerateTextResponse {
     text: string;
+    provider?: TextGenerationProviderType;
+    model?: string;
 }
 
 export interface GenerateStructuredRequest {

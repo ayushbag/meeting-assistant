@@ -7,11 +7,15 @@ import {
     createProviderGate,
     createProviderRateLimiter,
     createSpeechProviderRouter,
+    createTextGenerationProvider,
+    createTextProviderRouter,
     type AI,
     type ProviderResilienceConfig,
     type RedisLike,
     SPEECH_PROMPT_VERSION,
     type SpeechProviderEntry,
+    type TextGenerationConfig,
+    type TextProviderEntry,
 } from '@repo/ai';
 import { logger } from '@repo/logger';
 
@@ -60,6 +64,8 @@ const resilienceConfig = (
 const resilienceConfigs: Record<string, ProviderResilienceConfig> = {
     gemini: resilienceConfig(env.GEMINI_RPM, env.GEMINI_RPD, env.GEMINI_ASH, env.GEMINI_ASD),
     groq: resilienceConfig(env.GROQ_RPM, env.GROQ_RPD, env.GROQ_ASH, env.GROQ_ASD),
+    // Text calls have no audio dimension; the audio buckets are unused placeholders.
+    openrouter: resilienceConfig(env.OPENROUTER_RPM, env.OPENROUTER_RPD, 1, 1),
 };
 
 const redis = getRedisConnection() as unknown as RedisLike;
@@ -110,12 +116,37 @@ export const getTranscriptionCacheVersions = (): SpeechCacheVersion[] =>
         promptVersion: SPEECH_PROMPT_VERSION,
     }));
 
-const baseAI = createAI({
-    textGeneration: {
-        provider: 'gemini',
-        apiKey: env.GEMINI_API_KEY,
-        model: env.GEMINI_MODEL,
+const geminiTextConfig: TextGenerationConfig = {
+    provider: 'gemini',
+    apiKey: env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL,
+};
+
+const textProviders: TextProviderEntry[] = [
+    {
+        name: 'gemini',
+        provider: createTextGenerationProvider(geminiTextConfig),
+        config: geminiTextConfig,
     },
+];
+
+if (env.OPENROUTER_API_KEY) {
+    const openRouterTextConfig: TextGenerationConfig = {
+        provider: 'openrouter',
+        apiKey: env.OPENROUTER_API_KEY,
+        model: env.OPENROUTER_MODEL,
+        baseUrl: env.OPENROUTER_BASE_URL,
+        timeoutMs: env.OPENROUTER_TIMEOUT_MS,
+    };
+    textProviders.push({
+        name: 'openrouter',
+        provider: createTextGenerationProvider(openRouterTextConfig),
+        config: openRouterTextConfig,
+    });
+}
+
+const baseAI = createAI({
+    textGeneration: geminiTextConfig,
     speechToText: geminiSpeechConfig,
     embeddings: {
         provider: 'gemini',
@@ -127,6 +158,30 @@ const baseAI = createAI({
 
 export const ai: AI = {
     ...baseAI,
+    text: createTextProviderRouter({
+        providers: textProviders,
+        gate,
+        onEvent(event) {
+            incrementMetric(`ai_text_provider_${event.kind}`, {
+                provider: event.provider,
+                ...(event.error?.kind ? { kind: event.error.kind } : {}),
+            });
+            const fields = {
+                provider: event.provider,
+                routerEvent: event.kind,
+                operation: event.operation,
+                waitMs: event.waitMs,
+                errorKind: event.error?.kind,
+                errorMessage: event.error?.message,
+            };
+
+            if (event.kind === 'failure' || event.kind === 'skipped') {
+                logger.warn(fields, 'AI text provider event');
+            } else {
+                logger.info(fields, 'AI text provider event');
+            }
+        },
+    }),
     speech: createSpeechProviderRouter({
         providers: speechProviders,
         gate,

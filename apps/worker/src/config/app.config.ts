@@ -15,6 +15,14 @@ const envSchema = z.object({
     GROQ_STT_LANGUAGE: z.string().optional(),
     GROQ_MAX_FILE_BYTES: z.coerce.number().int().positive().default(25 * 1024 * 1024),
 
+    // Free text-generation fallback. Leave the key empty to disable it.
+    OPENROUTER_API_KEY: z.string().optional(),
+    OPENROUTER_MODEL: z.string().default('openrouter/free'),
+    OPENROUTER_BASE_URL: z.url().default('https://openrouter.ai/api/v1'),
+    OPENROUTER_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+    OPENROUTER_RPM: z.coerce.number().int().positive().default(20),
+    OPENROUTER_RPD: z.coerce.number().int().positive().default(50),
+
     // Cost guardrails. Defaults stay below Gemini/Groq free daily audio budgets.
     MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
     MAX_MEETING_DURATION_SECONDS: z.coerce.number().int().positive().default(18_000),

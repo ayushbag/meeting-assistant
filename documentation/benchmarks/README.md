@@ -3,7 +3,7 @@
 `pnpm benchmark` measures local pipeline CPU overhead on synthetic meetings and
 publishes machine-readable and Markdown tables in this directory.
 
-It does not call Gemini, Groq, Qdrant, Redis, Postgres, or any network service.
+It does not call Gemini, Groq, OpenRouter, Qdrant, Redis, Postgres, or any network service.
 Provider calls are replaced with canned intelligence objects.
 
 ## Run

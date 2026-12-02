@@ -8,7 +8,7 @@ This guide gets the web application, API, worker, and local infrastructure runni
 - pnpm 9.0.0 (`corepack enable` or install pnpm).
 - Docker with Compose (`docker compose version`).
 - `ffmpeg` and `ffprobe` available on `PATH`.
-- A Gemini API key for AI jobs. A Groq API key is optional and enables the transcription fallback.
+- A Gemini API key for AI jobs. An OpenRouter API key is optional and enables the free text-generation fallback. A Groq API key is optional and enables the transcription fallback.
 
 ## 1. Clone and create env files
 
@@ -28,7 +28,7 @@ On Windows, use `copy` instead of `cp`.
 
 Never commit these `.env` files. See [environment.md](environment.md) for what each one controls.
 
-Add your Gemini key to both `apps/api/.env` and `apps/worker/.env`. Add a Groq key to `apps/worker/.env` only if you want the fallback. Keep keys out of logs and chat messages.
+Add your Gemini key to both `apps/api/.env` and `apps/worker/.env`. Add a Groq key to `apps/worker/.env` only if you want the transcription fallback. Add a standard OpenRouter inference key to both files only if you want the free text-generation fallback; leave `OPENROUTER_MODEL=openrouter/free` unless you deliberately pin a free model. Management/provisioning keys are not accepted for inference. Keep keys out of logs and chat messages.
 
 ## 2. Start infrastructure
 

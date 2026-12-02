@@ -8,7 +8,7 @@ MeetingLens uses per-package `.env` files. There is no single application-wide `
 | ----------------------- | --------------------- | ----------------------------------------------------------------------- |
 | `.env`                  | Docker Compose        | Compose project name                                                    |
 | `apps/api/.env`         | API process           | HTTP, auth, email, rate limits, DB, Redis, S3, Qdrant, media validation |
-| `apps/worker/.env`      | Worker process        | DB, Redis, S3, Qdrant, Gemini, Groq, guardrails, media validation       |
+| `apps/worker/.env`      | Worker process        | DB, Redis, S3, Qdrant, Gemini, OpenRouter, Groq, guardrails, media validation |
 | `apps/web/.env`         | Vite build/dev server | `VITE_API_BASE_URL`                                                     |
 | `packages/db/.env`      | Prisma CLI            | `DATABASE_URL` for migrate/generate commands                            |
 | `packages/storage/.env` | Documentation only    | Shared bucket reference; API and worker env files are authoritative     |
@@ -54,6 +54,10 @@ Generate secrets with a cryptographically random source, for example `openssl ra
 | `BASE_PATH`                                                       | `/api`                     | API route prefix. Health routes are outside it.                |
 | `JWT_EMAIL_SECRET`                                                | falls back to `JWT_SECRET` | Signs purpose-bound email tokens.                              |
 | `GEMINI_API_KEY`                                                  | unset                      | Needed for processing jobs; the API can boot without it.       |
+| `OPENROUTER_API_KEY`                                              | unset                      | Optional free text-generation fallback; empty disables it.     |
+| `OPENROUTER_MODEL`                                                | `openrouter/free`          | Free model/router used by the fallback.                        |
+| `OPENROUTER_BASE_URL`                                             | `https://openrouter.ai/api/v1` | OpenAI-compatible OpenRouter endpoint.                     |
+| `OPENROUTER_TIMEOUT_MS`                                           | `120000`                   | Per-request fallback timeout.                                  |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | unset                      | Google OAuth is optional.                                      |
 | `S3_ENDPOINT`                                                     | unset                      | Set for MinIO; leave unset to use real AWS S3.                 |
 | `S3_FORCE_PATH_STYLE`                                             | `true`                     | Keep `true` for MinIO.                                         |
@@ -98,6 +102,11 @@ The worker needs the same `DATABASE_URL`, `REDIS_URL`, S3, Qdrant, and Gemini se
 | `GROQ_API_KEY`                                         | empty                         | Optional Whisper fallback; empty disables it.                    |
 | `GROQ_STT_MODEL`                                       | `whisper-large-v3-turbo`      | Free-tier fallback model.                                        |
 | `GROQ_MAX_FILE_BYTES`                                  | `26214400`                    | Direct upload cap; larger audio is chunked with ffmpeg.          |
+| `OPENROUTER_API_KEY`                                   | empty                         | Optional free text-generation fallback; empty disables it.      |
+| `OPENROUTER_MODEL`                                     | `openrouter/free`             | Free model/router used by the text fallback.                    |
+| `OPENROUTER_BASE_URL`                                  | `https://openrouter.ai/api/v1` | OpenAI-compatible OpenRouter endpoint.                         |
+| `OPENROUTER_TIMEOUT_MS`                                | `120000`                      | Per-request fallback timeout.                                   |
+| `OPENROUTER_RPM`, `OPENROUTER_RPD`                     | `20`, `50`                    | Free text fallback capacity controls.                           |
 | `MIN_TRANSCRIPT_CHARS`                                 | `20`                          | Shorter transcripts are completed with an empty generic payload. |
 | `MAX_UPLOAD_BYTES`                                     | `524288000`                   | Source object size guardrail; keep aligned with the API.         |
 | `MAX_MEETING_DURATION_SECONDS`                         | `18000`                       | Worker duration guardrail.                                       |
@@ -112,7 +121,9 @@ The worker needs the same `DATABASE_URL`, `REDIS_URL`, S3, Qdrant, and Gemini se
 
 Defaults stay below the free-tier limits of the hosted providers. Free-tier exhaustion does not create a paid fallback; retryable jobs wait and surface a truthful status.
 
-Do not print `GROQ_API_KEY` or any other provider key in logs.
+`OPENROUTER_API_KEY` is optional. When set, Gemini remains the primary text provider and OpenRouter is tried only after retryable Gemini failures or an empty response. Permanent Gemini errors do not trigger a fallback. The fallback uses the free model/router and has no paid-provider path. Use a standard inference API key from OpenRouter, not a management/provisioning key; management keys are rejected for chat completion requests.
+
+Do not print `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or any other provider key in logs.
 
 ## Web (`apps/web/.env`)
 

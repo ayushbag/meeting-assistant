@@ -12,6 +12,7 @@
     "test": "vitest run",
     "eval": "vitest run --config eval/vitest.config.ts && node scripts/eval/check-baseline.mjs",
     "eval:update": "vitest run --config eval/vitest.config.ts",
+    "parity": "node scripts/parity/run.mjs",
     "benchmark": "pnpm --dir apps/worker exec tsx ../../scripts/benchmark/run.ts"
   },
   "devDependencies": {

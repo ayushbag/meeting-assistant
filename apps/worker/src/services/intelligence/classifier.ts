@@ -1,4 +1,6 @@
+import type { TextGenerationProvider } from '@repo/ai';
 import z from 'zod';
+
 import { ai } from '../../config/ai.config.js';
 
 const meetingClassificationSchema = z.object({
@@ -57,10 +59,13 @@ Transcript:
 Return only the structured result.
 `.trim();
 
-export async function classifyMeeting(transcript: string): Promise<MeetingClassification> {
+export async function classifyMeeting(
+    transcript: string,
+    provider: TextGenerationProvider = ai.text,
+): Promise<MeetingClassification> {
     const prompt = CLASSIFICATION_PROMPT.replace('{{TRANSCRIPT}}', transcript);
 
-    const response = ai.text.generateStructured({
+    const response = provider.generateStructured({
         prompt,
         jsonSchema: {
             type: 'object',

@@ -127,6 +127,28 @@ The probe fails if any result belongs to `FOREIGN_MEETING_ID`. It has not been
 executed here because it needs a real logged-in account. No unauthenticated API
 probe was made.
 
+## Free text-provider fallback
+
+Gemini remains the primary text provider for summaries, classification, extraction,
+merging, and chat answers. When `OPENROUTER_API_KEY` is configured, the worker and
+RAG chat path add OpenRouter as a fallback behind the same `TextGenerationProvider`
+interface.
+
+- The default fallback model is `openrouter/free`; `OPENROUTER_MODEL` can pin a
+  specific free model.
+- Fallback happens only for retryable failures: quota, rate limit, transient
+  network/provider errors, and empty responses.
+- Permanent failures such as invalid credentials short-circuit the chain.
+- If the key is unset, the fallback is disabled and Gemini behavior is unchanged.
+- The worker applies the existing provider gate/circuit breaker to OpenRouter and
+  has no paid-provider path.
+- Embeddings remain Gemini-only. This is text-generation redundancy, not full
+  provider redundancy.
+
+`pnpm parity` is an opt-in live comparison of Gemini and OpenRouter on the A4
+fixtures. It writes `documentation/eval/provider-parity.{json,md}` only when both
+keys are present. It is not part of the deterministic `pnpm eval` gate.
+
 ## Deterministic performance benchmark
 
 `pnpm benchmark` runs the extraction and RAG-document CPU stages on synthetic
@@ -135,7 +157,7 @@ probe was made.
 extraction RTF, estimated tokens, bottleneck stage, and free-tier cost per
 meeting-hour.
 
-This is not a provider-backed benchmark: it does not measure Gemini/Groq
+This is not a provider-backed benchmark: it does not measure Gemini/Groq/OpenRouter
 latency, real transcription RTF, quota behavior, embedding/indexing cost, or
 paid-provider pricing. Paid rates remain `unavailable` until a dated, sourced
 table is configured in `scripts/benchmark/pricing.json`. See
@@ -146,8 +168,9 @@ table is configured in `scripts/benchmark/pricing.json`. See
 Automated fixture coverage lives in `tests/intelligence-pipelines.test.ts`,
 `tests/rag-document-builder.test.ts`, `tests/speech-transcript-parser.test.ts`,
 `tests/transcription-segments.test.ts`, `tests/transcript-repository.test.ts`, `tests/intelligence-unit.test.ts`,
-`tests/rag-unit.test.ts`, `tests/search-service.test.ts`, and
-`tests/chat-citation-anchor.test.ts`. Manual routing probes live in
+`tests/rag-unit.test.ts`, `tests/search-service.test.ts`,
+`tests/chat-citation-anchor.test.ts`, `tests/text-router.test.ts`, and
+`tests/openrouter-provider.test.ts`. Manual routing probes live in
 `scripts/manual/intelligence/`; the authenticated cross-meeting search probe is
 `scripts/manual/search/probe-search.mjs` and is documented above.
 

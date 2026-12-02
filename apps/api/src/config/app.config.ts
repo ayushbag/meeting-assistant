@@ -50,6 +50,10 @@ const envSchema = z.object({
 
     // AI
     GEMINI_API_KEY: z.string().optional(),
+    OPENROUTER_API_KEY: z.string().optional(),
+    OPENROUTER_MODEL: z.string().default('openrouter/free'),
+    OPENROUTER_BASE_URL: z.url().default('https://openrouter.ai/api/v1'),
+    OPENROUTER_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
 
     // Object Storage (MinIO / AWS S3)
     // S3_ENDPOINT is only set for S3-compatible services like MinIO.
